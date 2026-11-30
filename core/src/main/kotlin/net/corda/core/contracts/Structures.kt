@@ -212,6 +212,11 @@ data class Command<T : CommandData>(val value: T, val signers: List<PublicKey>, 
     constructor(data: T, signers: List<PublicKey>) : this(data, signers, null)
     constructor(data: T, key: PublicKey) : this(data, listOf(key), null)
 
+    /** Additional copy method to maintain backwards compatibility. */
+    fun copy(value: T = this.value, signers: List<PublicKey> = this.signers): Command<T> {
+        return Command(value, signers, keyRotationProofChainMap)
+    }
+
     private fun commandDataToString() = value.toString().let { if (it.contains("@")) it.replace('$', '.').split("@")[0] else it }
     override fun toString(): String {
         if(keyRotationProofChainMap == null) {
@@ -278,6 +283,16 @@ data class CommandWithParties<out T : CommandData>(
             signingParties: List<Party>,
             value: T
     ) : this(signers, signingParties, value, null)
+
+    /** Additional copy method to maintain backwards compatibility. */
+    @Suppress("DEPRECATION")
+    fun copy(
+            signers: List<PublicKey> = this.signers,
+            signingParties: List<Party> = this.signingParties,
+            value: @UnsafeVariance T = this.value
+    ): CommandWithParties<T> {
+        return CommandWithParties(signers, signingParties, value, keyRotationProofChainMap)
+    }
 }
 
 // DOCEND 6

@@ -99,6 +99,8 @@ dependencies {
     testImplementation project(":node-driver")
     // used by FinalityFlowTests
     testImplementation project(':testing:cordapps:cashobservers')
+    // used by LegacyCordappCopyTest
+    testImplementation project(':testing:cordapps:4.11-workflows')
     testImplementation(project(path: ':core', configuration: 'testArtifacts')) {
         transitive = false
     }
