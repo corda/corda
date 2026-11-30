@@ -1,7 +1,6 @@
 package net.corda.serialization.internal.model
 
 import com.google.common.reflect.TypeToken
-import net.corda.serialization.internal.model.TypeIdentifier.*
 import org.junit.Test
 import java.lang.reflect.Type
 import kotlin.test.assertEquals
@@ -59,12 +58,12 @@ class TypeIdentifierTests {
     private fun assertIdentified(type: Type, expected: String) =
             assertEquals(expected, TypeIdentifier.forGenericType(type).prettyPrint())
 
-    private inline fun <reified T> assertIdentified(expected: String) =
+    private inline fun <reified T : Any> assertIdentified(expected: String) =
             assertEquals(expected, TypeIdentifier.forGenericType(typeOf<T>()).prettyPrint())
 
-    private inline fun <reified T> typeOf() = object : TypeToken<T>() {}.type
+    private inline fun <reified T : Any> typeOf() = object : TypeToken<T>() {}.type
 
-    private inline fun <reified T> assertRoundtrips() = assertRoundtrips(typeOf<T>())
+    private inline fun <reified T : Any> assertRoundtrips() = assertRoundtrips(typeOf<T>())
 
     private fun assertRoundtrips(original: Type) {
         val identifier = TypeIdentifier.forGenericType(original)
