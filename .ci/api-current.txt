@@ -626,6 +626,8 @@ public final class net.corda.core.contracts.Command extends java.lang.Object
   @Nullable
   public final java.util.SortedMap component3()
   @NotNull
+  public final net.corda.core.contracts.Command copy(T, java.util.List)
+  @NotNull
   public final net.corda.core.contracts.Command copy(T, java.util.List, java.util.SortedMap)
   public boolean equals(Object)
   @Nullable
@@ -671,6 +673,8 @@ public final class net.corda.core.contracts.CommandWithParties extends java.lang
   public final T component3()
   @Nullable
   public final java.util.SortedMap component4()
+  @NotNull
+  public final net.corda.core.contracts.CommandWithParties copy(java.util.List, java.util.List, T)
   @NotNull
   public final net.corda.core.contracts.CommandWithParties copy(java.util.List, java.util.List, T, java.util.SortedMap)
   public boolean equals(Object)
@@ -2398,6 +2402,8 @@ public final class net.corda.core.crypto.SignatureMetadata extends java.lang.Obj
   public final int component2()
   @Nullable
   public final net.corda.core.crypto.keyrotation.crossprovider.KeyRotationProofChain component3()
+  @NotNull
+  public final net.corda.core.crypto.SignatureMetadata copy(int, int)
   @NotNull
   public final net.corda.core.crypto.SignatureMetadata copy(int, int, net.corda.core.crypto.keyrotation.crossprovider.KeyRotationProofChain)
   public boolean equals(Object)

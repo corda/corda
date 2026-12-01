@@ -28,4 +28,9 @@ data class SignatureMetadata(
             schemeNumberID,
             null
     )
+
+    /** Additional copy method to maintain backwards compatibility. */
+    fun copy(platformVersion: Int = this.platformVersion, schemeNumberID: Int = this.schemeNumberID): SignatureMetadata {
+        return SignatureMetadata(platformVersion, schemeNumberID, proofChain)
+    }
 }
