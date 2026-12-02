@@ -99,6 +99,8 @@ dependencies {
     testImplementation project(":node-driver")
     // used by FinalityFlowTests
     testImplementation project(':testing:cordapps:cashobservers')
+    // used by LegacyCordappCopyTest
+    testImplementation project(':testing:cordapps:4.11-workflows')
     testImplementation(project(path: ':core', configuration: 'testArtifacts')) {
         transitive = false
     }
@@ -119,9 +121,10 @@ dependencies {
     testImplementation "org.assertj:assertj-core:${assertj_version}"
     // Guava: Google utilities library.
     testImplementation "com.google.guava:guava:$guava_version"
+    testImplementation "com.google.code.findbugs:jsr305:$jsr305_version"
     testImplementation "com.esotericsoftware:kryo:$kryo_version"
     testImplementation "co.paralleluniverse:quasar-core:$quasar_version"
-    testImplementation "org.hibernate:hibernate-core:$hibernate_version"
+    testImplementation "org.hibernate.orm:hibernate-core:$hibernate_version"
     testImplementation "org.bouncycastle:bcprov-lts8on:${bouncycastle_version}"
     testImplementation "org.bouncycastle:bcpkix-lts8on:${bouncycastle_version}"
     testImplementation "io.netty:netty-common:$netty_version"
@@ -199,6 +202,7 @@ idea {
 quasar {
     excludePackages.addAll(
             "antlr**",
+            "org.antlr**", // ANTLR 4, which Hibernate 7 uses to parse HQL (Hibernate 5 used ANTLR 2, in antlr.*)
             "com.codahale**",
             "com.fasterxml.**",
             "com.github.benmanes.caffeine.**",
@@ -221,6 +225,9 @@ quasar {
             "org.xml**",
             "org.yaml**",
             "rx**")
+    // CertRoleTests loads CertRole afresh 2000 times to test a race. Instrumenting every copy makes that test about ten times
+    // slower, and the classes this loader defines have nothing to suspend.
+    excludeClassLoaders.add('net.corda.coretests.internal.CertRoleTests$FreshCertRoleClassLoader')
 }
 
 artifacts {
