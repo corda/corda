@@ -1,11 +1,12 @@
-FROM amazonlinux:2
+## Corretto 17.0.21.1.2 (JDK 17.0.21.1), which fixes CVE-2026-114938. Amazon re-pushed the 17.0.21 tag with this JDK,
+## so the image is pinned by digest: a build host that still has the earlier 17.0.21 image cached would otherwise use it.
+FROM amazoncorretto:17.0.21@sha256:9f2fde515fa060e6218b680d0f5045940d915af43af266145586344bddb30320
 
 ## Add packages, clean cache, create dirs, create corda user and change ownership
-RUN amazon-linux-extras enable corretto8 && \
-    yum -y install java-17.0.9-amazon-corretto-devel  && \
-    yum -y install bash && \
+RUN yum -y install bash && \
     yum -y install curl && \
     yum -y install unzip && \
+    yum -y install shadow-utils && \
     yum -y install lsof telnet net-tools nmap-ncat && \
     yum clean all && \
     rm -rf /var/cache/yum && \
