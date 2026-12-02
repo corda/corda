@@ -5,7 +5,7 @@ FROM azul/zulu-openjdk:17.0.21.1@sha256:4a90876af5459eba762bf028926a84733ded1db6
 RUN apt-get update && \
     apt-mark hold zulu17-jdk && \
     apt-get -y upgrade && \
-    apt-get -y install bash curl unzip netstat lsof telnet netcat && \
+    apt-get -y install bash curl unzip net-tools lsof telnet netcat-openbsd && \
     rm -rf /var/lib/apt/lists/* && \
     mkdir -p /opt/corda/cordapps && \
     mkdir -p /opt/corda/persistence && \
