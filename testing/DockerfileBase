@@ -1,12 +1,10 @@
-FROM ubuntu:18.04
+## Azul Zulu 17.70+201 (JDK 17.0.21.1), which fixes CVE-2026-114938. Pinned by digest, so every build uses this image.
+FROM azul/zulu-openjdk:17.0.21.1@sha256:4a90876af5459eba762bf028926a84733ded1db6f57cf74e59ef3588c149e17b
 ENV GRADLE_USER_HOME=/tmp/gradle
 RUN mkdir /tmp/gradle && mkdir -p /home/root/.m2/repository
 
 RUN apt-get update && apt-get install -y curl libatomic1 && \
-    curl -O https://cdn.azul.com/zulu/bin/zulu17.46.19-ca-jdk17.0.9-linux_amd64.deb && \
-    apt-get install -y java-common && apt install -y ./zulu17.46.19-ca-jdk17.0.9-linux_amd64.deb && \
     apt-get clean && \
-    rm -f zulu17.46.19-ca-jdk17.0.9-linux_amd64.deb && \
     cd / && mkdir -p /tmp/source
 
 

@@ -1,4 +1,5 @@
-FROM azul/zulu-openjdk:17.0.19
+## Azul Zulu 17.70+201 (JDK 17.0.21.1), which fixes CVE-2026-114938. Pinned by digest, so every build uses this image.
+FROM azul/zulu-openjdk:17.0.21.1@sha256:4a90876af5459eba762bf028926a84733ded1db6f57cf74e59ef3588c149e17b
 
 ## Add packages, clean cache, create dirs, create corda user and change ownership
 RUN apt-get update && \
