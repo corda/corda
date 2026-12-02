@@ -1,4 +1,5 @@
-FROM corda/open-source:4.12.11-zulu-openjdk
+## Corda 4.12.14 image, which runs on JDK 17.0.21.1 and so fixes CVE-2026-114938.
+FROM corda/open-source:4.12.14-zulu-openjdk
 
 # Copy corda files
 ADD --chown=corda:corda node.conf               /opt/corda/node.conf
