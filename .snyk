@@ -37,14 +37,6 @@ ignore:
           (testing/testserver) and sample applications, it is not part of the
           released Corda node. Hence Corda is not impacted by this
           vulnerability.
-          This issue is only fixed in jakarta.validation-api@4.0.0-M1, a
-          milestone release of Jakarta Validation 4.0, which is still under
-          development and targets Jakarta EE 12. Corda 4.12 uses Jersey 3.1.x,
-          which implements Jakarta EE 10 (Jakarta Validation 3.0), so the
-          milestone API is not compatible with it and no fixed final release
-          is available.
-          Fix : jakarta.validation:jakarta.validation-api@4.0.0-M1
-          Compatibility : Jakarta EE 12 (milestone), java 17+
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-11-06T00:00:00.000Z
 patch: {}
