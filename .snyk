@@ -707,4 +707,29 @@ ignore:
           Recommended : Upgrade to Corda 4.12
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-11-06T00:00:00.000Z
+  SNYK-JAVA-ORGAPACHEACTIVEMQ-20159298:
+    - '*':
+        reason: >-
+          CVE-2026-49364: This is a missing-authentication issue in the Artemis
+          cluster connection handshake, where a broker that learns about a peer
+          through cluster discovery (UDP broadcast or JGroups) sends its cluster
+          credentials to that peer before it is authenticated, so an attacker
+          on the discovery network could capture the cluster user's
+          credentials. Corda's embedded P2P and RPC brokers are not clustered:
+          no cluster connection, discovery group or broadcast group is
+          configured, and the cluster password is set to a random 128-bit value
+          that is never shared (SecureArtemisConfiguration), so there is no
+          cluster handshake and no credentials to capture. Corda clients
+          connect to statically configured addresses and never use discovery.
+          Where a node is configured to use an external Artemis broker
+          (messagingServerExternal), that broker is deployed and managed by
+          the operator, who must not enable cluster discovery on untrusted
+          networks.
+          This issue is fixed in newer versions (2.57.0), but those versions
+          are not compatible with Java 8 and Kotlin 1.2.71.
+          Fix : org.apache.artemis:artemis-core-client@2.57.0
+          Compatibility : java 17 , kotlin 1.9.20
+          Recommended : Upgrade to Corda 4.12
+        expires: 2029-08-01T00:00:00.000Z
+        created: 2026-12-08T00:00:00.000Z
 patch: {}
