@@ -422,7 +422,8 @@ object AttachmentURLStreamHandlerFactory : URLStreamHandlerFactory {
 
     @Synchronized
     fun toUrl(attachment: Attachment): URL {
-        val uniqueURL = URL(attachmentScheme, "", -1, attachment.id.toString()+ "?" + uniqueness.getAndIncrement(), AttachmentURLStreamHandler)
+        // The path must start with '/' (i.e. "attachment:/<id>?<n>").
+        val uniqueURL = URL(attachmentScheme, "", -1, "/" + attachment.id.toString() + "?" + uniqueness.getAndIncrement(), AttachmentURLStreamHandler)
         loadedAttachments[uniqueURL] = attachment
         return uniqueURL
     }

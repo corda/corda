@@ -707,4 +707,86 @@ ignore:
           Recommended : Upgrade to Corda 4.12
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-11-06T00:00:00.000Z
+  SNYK-JAVA-ORGAPACHEACTIVEMQ-20159298:
+    - '*':
+        reason: >-
+          CVE-2026-49364: This is a missing-authentication issue in the Artemis
+          cluster connection handshake, where a broker that learns about a peer
+          through cluster discovery (UDP broadcast or JGroups) sends its cluster
+          credentials to that peer before it is authenticated, so an attacker
+          on the discovery network could capture the cluster user's
+          credentials. Corda's embedded P2P and RPC brokers are not clustered:
+          no cluster connection, discovery group or broadcast group is
+          configured, and the cluster password is set to a random 128-bit value
+          that is never shared (SecureArtemisConfiguration), so there is no
+          cluster handshake and no credentials to capture. Corda clients
+          connect to statically configured addresses and never use discovery.
+          Where a node is configured to use an external Artemis broker
+          (messagingServerExternal), that broker is deployed and managed by
+          the operator, who must not enable cluster discovery on untrusted
+          networks.
+          This issue is fixed in newer versions (2.57.0), but those versions
+          are not compatible with Java 8 and Kotlin 1.2.71.
+          Fix : org.apache.artemis:artemis-core-client@2.57.0
+          Compatibility : java 17 , kotlin 1.9.20
+          Recommended : Upgrade to Corda 4.12
+        expires: 2029-08-01T00:00:00.000Z
+        created: 2026-12-08T00:00:00.000Z
+  SNYK-JAVA-ORGECLIPSEJETTY-21243559:
+    - '*':
+        reason: >-
+          CVE-2026-18659: This is an authorization bypass in Jetty's
+          ConstraintSecurityHandler, where a security constraint declared with
+          http-method-omission can be bypassed by a request whose HTTP method
+          is a substring of an omitted method (for example PATCH against an
+          omitted PROPPATCH). It is only exploitable when an application
+          defines servlet security constraints that use http-method-omission.
+          Corda does not define any ConstraintSecurityHandler, ConstraintMapping
+          or http-method-omission constraint. In addition, the vulnerable Jetty
+          classes are only pulled in by test-only tooling (node-driver, node
+          tests) and by the unsupported demo webserver (testing/testserver),
+          which are not included in the released Corda node
+          artifact. Production nodes carry no embedded Jetty HTTP server and
+          use Artemis/AMQP for P2P and RPC, hence Corda is not impacted by
+          this vulnerability.
+          This issue is fixed in newer versions (9.4.65, 10.0.33, 11.0.33),
+          but 9.4.65 is not published to Maven Central after Jetty 9.4 end of
+          life, and the publicly available fixed versions are not compatible
+          with the Corda 4.11 baseline (Java 8 and Kotlin 1.2.71). So best we
+          could do is move to latest version we can, that is
+          org.eclipse.jetty:jetty-security@9.4.58.v20250814.
+          Fix : org.eclipse.jetty:jetty-security@9.4.65, @10.0.33, @11.0.33
+          Compatibility : java 17 , kotlin 1.9.20
+          Recommended : Upgrade to Corda 4.12
+        expires: 2029-08-01T00:00:00.000Z
+        created: 2026-12-09T00:00:00.000Z
+  SNYK-JAVA-ORGECLIPSEJETTY-21243543:
+    - '*':
+        reason: >-
+          CVE-2026-18662: This is an authorization issue in Jetty's
+          ConstraintSecurityHandler, where two or more security constraints
+          with the same http-method-omission set and no url-patterns are not
+          combined as the Jakarta Servlet specification requires, so a later
+          constraint can override an earlier one and allow HTTP methods that
+          should be denied. It is only exploitable when an application
+          defines servlet security constraints that use http-method-omission.
+          Corda does not define any ConstraintSecurityHandler, ConstraintMapping
+          or http-method-omission constraint. In addition, the vulnerable Jetty
+          classes are only pulled in by test-only tooling (node-driver, node
+          tests) and by the demo webserver (testing/testserver),
+          which are not included in the released Corda node
+          artifact. Production nodes carry no embedded Jetty HTTP server and
+          use Artemis/AMQP for P2P and RPC, hence Corda is not impacted by
+          this vulnerability.
+          This issue is fixed in newer versions (9.4.65, 10.0.33, 11.0.33),
+          but 9.4.65 is not published to Maven Central after Jetty 9.4 end of
+          life, and the publicly available fixed versions are not compatible
+          with the Corda 4.11 baseline (Java 8 and Kotlin 1.2.71). So best we
+          could do is move to latest version we can, that is
+          org.eclipse.jetty:jetty-security@9.4.58.v20250814.
+          Fix : org.eclipse.jetty:jetty-security@9.4.65, @10.0.33, @11.0.33
+          Compatibility : java 17 , kotlin 1.9.20
+          Recommended : Upgrade to Corda 4.12
+        expires: 2029-08-01T00:00:00.000Z
+        created: 2026-12-09T00:00:00.000Z
 patch: {}
