@@ -88,6 +88,7 @@ buildscript {
     ext.jopt_simple_version = constants.getProperty("joptSimpleVersion")
     ext.jansi_version = constants.getProperty("jansiVersion")
     ext.hibernate_version = constants.getProperty("hibernateVersion")
+    ext.fast_infoset_version = constants.getProperty("fastInfosetVersion")
     ext.h2_version = constants.getProperty("h2Version")
     ext.rxjava_version = constants.getProperty("rxjavaVersion")
     ext.dokka_version = constants.getProperty("dokkaVersion")
@@ -555,6 +556,32 @@ allprojects {
                     // Review when Kryo, Quasar or Mockito are upgraded
                     if (details.requested.group == 'org.objenesis' && details.requested.name == 'objenesis') {
                         details.useVersion objenesis_version
+                    }
+
+                    // SNYK-JAVA-ORGOW2ASM-21715451 / CVE-2026-112046
+                    // vulnerability in org.ow2.asm:asm@9.11, fixed in asm@9.11.1
+                    // Corda depends on ASM directly (core, serialization), and other libraries bring older 9.x versions.
+                    // Keep every ASM 9 module at the version Corda uses.
+                    if (details.requested.group == 'org.ow2.asm' && details.requested.version?.startsWith('9.')) {
+                        details.useVersion asm_version
+                    }
+
+                    // SNYK-JAVA-COMSUNXMLFASTINFOSET-24222389 / CVE-2026-148633
+                    // vulnerability in com.sun.xml.fastinfoset:FastInfoset@1.2.15, fixed in FastInfoset@2.1.2
+                    // FastInfoset@1.2.15 is a transitive dependency via org.hibernate:hibernate-core@5.6.15.Final > org.glassfish.jaxb:jaxb-runtime@2.3.1
+                    // FastInfoset 2.x keeps the com.sun.xml.fastinfoset packages, and every class and member jaxb-runtime 2.3.1 uses is still there.
+                    // force-upgrade to FastInfoset@2.1.2
+                    // Review when Hibernate is upgraded
+                    if (details.requested.group == 'com.sun.xml.fastinfoset' && details.requested.name == 'FastInfoset') {
+                        details.useVersion fast_infoset_version
+                    }
+
+                    // SNYK-JAVA-ORGAPACHECOMMONS-10734078 / CVE-2025-48924
+                    // vulnerability in org.apache.commons:commons-lang3@3.9, fixed in commons-lang3@3.18.0
+                    // commons-lang3@3.9 is a transitive dependency via net.corda:corda-core@4.11 (the legacy411 and legacy412 test CorDapps)
+                    // force-upgrade to the version the rest of Corda uses
+                    if (details.requested.group == 'org.apache.commons' && details.requested.name == 'commons-lang3') {
+                        details.useVersion commons_lang3_version
                     }
                 }
 
