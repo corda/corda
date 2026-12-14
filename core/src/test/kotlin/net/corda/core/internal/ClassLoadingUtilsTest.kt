@@ -130,6 +130,20 @@ class ClassLoadingUtilsTest {
         }
     }
 
+    @Test(timeout=300_000)
+    fun `attachment URL survives a round trip through its string form`() {
+        // ClassGraph turns classpath URLs into strings and back before opening them, so the
+        // rebuilt URL must still be an attachment URL that finds the same attachment.
+        val jarData = byteArrayOf(1, 2, 3, 4)
+        val attachment = signedAttachment(jarData, id = SecureHash.randomSHA256())
+        val url = AttachmentURLStreamHandlerFactory.toUrl(attachment)
+
+        assertThat(url.toString()).startsWith("attachment:/")
+        val rebuilt = URL(url.toString())
+        assertEquals(url, rebuilt)
+        assertThat(rebuilt.openStream().use { it.readBytes() }).isEqualTo(jarData)
+    }
+
     @Ignore("Using System.gc in this test which has no guarantees when/if gc occurs.")
     @Test(timeout=300_000)
     @Suppress("ExplicitGarbageCollectionCall", "UNUSED_VALUE")
