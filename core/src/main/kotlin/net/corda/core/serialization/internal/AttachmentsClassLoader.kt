@@ -402,7 +402,10 @@ object AttachmentURLStreamHandlerFactory : URLStreamHandlerFactory {
 
     @Synchronized
     fun toUrl(attachment: Attachment): URL {
-        val uniqueURL = URL(attachmentScheme, "", -1, "${attachment.id}?${uniqueness.getAndIncrement()}", AttachmentURLStreamHandler)
+        // The path must start with '/', i.e. "attachment:/<id>?<n>". ClassGraph (4.8.144 onwards) turns each classpath URL into a string
+        // and back. Without the '/' it reads "attachment:<id>?<n>" as a relative file path, so classes inside the attachment are never
+        // found (e.g. custom serializers and serialization whitelists during transaction verification).
+        val uniqueURL = URL(attachmentScheme, "", -1, "/${attachment.id}?${uniqueness.getAndIncrement()}", AttachmentURLStreamHandler)
         loadedAttachments[uniqueURL] = attachment
         return uniqueURL
     }
