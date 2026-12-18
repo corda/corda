@@ -118,10 +118,13 @@ open class ReceiveTransactionFlow constructor(private val otherSideSession: Flow
             logger.debug { "Peer recording transaction without notary signature." }
             (serviceHub as ServiceHubCoreInternal).recordUnnotarisedTransaction(stx)
         }
-        otherSideSession.send(FetchDataFlow.Request.End) // Finish fetching data (deferredAck)
         logger.info("Peer recorded transaction without notary signature. Waiting to receive notary signature.")
         try {
-            val notarySignatures = otherSideSession.receive<Try<List<TransactionSignature>>>().unwrap { it.getOrThrow() }
+            // Finish fetching data (deferredAck) and wait for the notary signature in one suspension: the same messages
+            // in the same order, but one persisted checkpoint instead of two. The sender can't fail with a notary error
+            // before it has the End request, so the send moving inside the try changes nothing.
+            val notarySignatures = otherSideSession.sendAndReceive<Try<List<TransactionSignature>>>(FetchDataFlow.Request.End)
+                    .unwrap { it.getOrThrow() }
             serviceHub.telemetryServiceInternal.span("${this::class.java.name}#finalizeTransactionWithExtraSignatures", flowLogic = this) {
                 logger.debug { "Peer received notarised signature." }
                 (serviceHub as ServiceHubCoreInternal).finalizeTransactionWithExtraSignatures(stx, notarySignatures, statesToRecord)
