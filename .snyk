@@ -19,4 +19,46 @@ ignore:
           unpack any TAR archives. Corda is not exposed to this vulnerability.
         expires: 2029-08-01T01:00:00.000Z
         created: 2024-05-30T10:37:24.413Z
+  SNYK-JAVA-ORGGLASSFISHJAXB-24334069:
+    - '*':
+        reason: >-
+          CVE-2026-12603: This vulnerability relates to uncontrolled recursion in
+          JAXB's DOMScanner.visit(), which crashes the thread with a
+          StackOverflowError when an application passes an untrusted, deeply
+          nested DOM tree to JAXB (for example SAAJ MessageFactory.createMessage,
+          a JAXB Binder or Unmarshaller.unmarshal(Node)). jaxb-runtime 2.3.1
+          reaches Corda only through hibernate-core 5.6.15.Final. Corda has no
+          JAXB code, and Hibernate's only JAXB call is
+          Unmarshaller.unmarshal(XMLEventReader) (StAX, not DOM) on its own
+          hbm.xml mapping files from the node and CorDapp jars, so no untrusted
+          XML or DOM tree ever reaches DOMScanner. The fixed versions (3.0.0-M2
+          and later) implement jakarta.xml.bind, which Hibernate 5.6 (javax.xml.bind)
+          cannot use. Therefore Corda is not susceptible to this vulnerability.
+        expires: 2027-12-14T00:00:00.000Z
+        created: 2026-12-14T00:00:00.000Z
+  SNYK-JAVA-ORGJETBRAINSKOTLIN-2628385:
+    - '*':
+        reason: >-
+          CVE-2022-24329: This vulnerability relates to the Kotlin Multiplatform
+          Gradle plugin not locking dependencies before Kotlin 1.6.0, a build-time
+          issue. Kotlin 1.2.71 is used only as the runtime of the external verifier
+          (core-1.2, serialization-1.2, verifier) and of the 4.11 test CorDapps,
+          because contracts built for Corda 4.11 and earlier need the Kotlin 1.2
+          runtime. Nothing is built with the Multiplatform plugin. Therefore Corda
+          is not susceptible to this vulnerability.
+        expires: 2029-08-01T00:00:00.000Z
+        created: 2026-12-14T00:00:00.000Z
+  SNYK-JAVA-JAKARTAVALIDATION-20936881:
+    - '*':
+        reason: >-
+          This vulnerability relates to Validation.byProvider dropping the
+          caller's ProtectionDomain in AccessController.doPrivileged, so it can
+          only be exploited when the JVM runs with a SecurityManager. Corda runs on
+          JDK 17 and never installs a SecurityManager, and does not bootstrap Bean
+          Validation (jakarta.validation-api arrives with jersey-server, used only by
+          the test webserver, the node driver and the samples). The only fixed
+          version is the 4.0.0-M1 milestone, which Jersey 3.1 does not support.
+          Therefore Corda is not susceptible to this vulnerability.
+        expires: 2027-12-14T00:00:00.000Z
+        created: 2026-12-14T00:00:00.000Z
 patch: {}
