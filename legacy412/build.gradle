@@ -13,6 +13,12 @@ description 'Legacy CorDapp for testing'
 dependencies {
     cordaProvided("net.corda:corda-core:4.11") {
         exclude group: quasar_group, module: 'quasar-core'
+        // SNYK-JAVA-NETI2PCRYPTO-9402849 / CVE-2020-36843: 4.11 depends on eddsa 0.3.0, which has no fixed version. The test CorDapps
+        // do not use it, and the 4.11 node that runs them provides its own copy.
+        exclude group: 'net.i2p.crypto', module: 'eddsa'
+        // SNYK-JAVA-IOGITHUBCLASSGRAPH-23787338 / CVE-2026-145564: 4.11 depends on classgraph 4.8.135. The test CorDapps do not use it,
+        // and the node that runs them provides its own (fixed) copy.
+        exclude group: 'io.github.classgraph', module: 'classgraph'
     }
     cordaProvided configurations['quasar']
     cordaProvided "com.fasterxml.jackson.core:jackson-databind:$jackson_version"
