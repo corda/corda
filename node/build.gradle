@@ -176,8 +176,8 @@ dependencies {
     implementation 'io.atomix.copycat:copycat-client:1.2.3'
     implementation 'io.atomix.copycat:copycat-server:1.2.3'
     implementation 'io.atomix.catalyst:catalyst-netty:1.1.2'
-    // Jolokia JVM monitoring agent, required to push logs through slf4j
-    implementation "org.jolokia:jolokia-jvm:${jolokia_version}:agent"
+    // Jolokia JVM monitoring agent, required to push logs through slf4j. From Jolokia 1.7.0 the main jar is the agent (no "agent" classifier).
+    implementation "org.jolokia:jolokia-jvm:${jolokia_version}"
     // Optional New Relic JVM reporter, used to push metrics to the configured account associated with a newrelic.yml configuration. See https://mvnrepository.com/artifact/com.palominolabs.metrics/metrics-new-relic
     compileOnly "com.palominolabs.metrics:metrics-new-relic:${metrics_new_relic_version}"
     // Adding native SSL library to allow using native SSL with Artemis and AMQP
