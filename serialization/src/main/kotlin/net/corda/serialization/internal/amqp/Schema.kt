@@ -94,7 +94,8 @@ class CachingWrapper(dataWriter: (Data) -> Unit) : CachingDescribedType {
     override val bytes: ByteArray = let {
         val data = Data.Factory.create()
         dataWriter(data)
-        data.encode().array
+        // The bytes data.encode() gives, without proton-j's re-sizing of nested lists at every level (issue-and-pay-25k T13 round 7).
+        DataEncoder.encode(data)
     }
 }
 
