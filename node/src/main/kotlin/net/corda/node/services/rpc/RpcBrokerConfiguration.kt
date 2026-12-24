@@ -55,7 +55,9 @@ internal class RpcBrokerConfiguration(baseDirectory: Path, maxMessageSize: Int, 
 
         val rpcSslOptions = if (useSsl) requireNotNull(sslOptions) { "'rpcSettings.ssl' is mandatory when 'rpcSettings.useSsl' is specified" } else null
         val acceptorConfigurationsSet = mutableSetOf(
-                rpcAcceptorTcpTransport(address, rpcSslOptions, maxMessageSize, threadPoolName = "RPCServer")
+                // BrokerRpcSslOptions has no TLS versions of its own: the node's limit applies to the RPC acceptor as well.
+                rpcAcceptorTcpTransport(address, rpcSslOptions, maxMessageSize, threadPoolName = "RPCServer",
+                        tlsVersions = nodeConfiguration.tlsVersions)
         )
         adminAddress?.let {
             acceptorConfigurationsSet += rpcInternalAcceptorTcpTransport(it, nodeConfiguration, maxMessageSize, threadPoolName = "RPCServerAdmin")

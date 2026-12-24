@@ -40,11 +40,13 @@ internal class SNIKeyManager(private val keyManager: X509ExtendedKeyManager, pri
         }
     }
 
-    override fun chooseClientAlias(keyType: Array<out String>, issuers: Array<out Principal>, socket: Socket): String? {
+    // The JDK passes null issuers when the server's certificate request names no certificate authorities, which TLS 1.3 allows,
+    // and the socket or engine may be null as well.
+    override fun chooseClientAlias(keyType: Array<out String>?, issuers: Array<out Principal>?, socket: Socket?): String? {
         return storeIfNotNull { chooseClientAlias(amqpConfig.keyStore, amqpConfig.sourceX500Name) }
     }
 
-    override fun chooseEngineClientAlias(keyType: Array<out String>, issuers: Array<out Principal>, engine: SSLEngine): String? {
+    override fun chooseEngineClientAlias(keyType: Array<out String>?, issuers: Array<out Principal>?, engine: SSLEngine?): String? {
         return storeIfNotNull { chooseClientAlias(amqpConfig.keyStore, amqpConfig.sourceX500Name) }
     }
 

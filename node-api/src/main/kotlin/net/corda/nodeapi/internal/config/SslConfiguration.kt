@@ -1,6 +1,7 @@
 package net.corda.nodeapi.internal.config
 
 import net.corda.core.utilities.seconds
+import net.corda.nodeapi.internal.ArtemisTcpTransport
 import java.time.Duration
 
 interface SslConfiguration {
@@ -10,11 +11,18 @@ interface SslConfiguration {
     val useOpenSsl: Boolean
     val handshakeTimeout: Duration?
 
+    /**
+     * The TLS protocol versions which connections made or accepted with this configuration may use. The peers of a connection use the
+     * highest version both of them allow, so a configuration limited to TLS 1.2 still talks to one which allows TLS 1.3 as well.
+     */
+    val tlsVersions: List<String> get() = ArtemisTcpTransport.TLS_VERSIONS
+
     companion object {
         fun mutual(keyStore: FileBasedCertificateStoreSupplier,
                    trustStore: FileBasedCertificateStoreSupplier,
-                   handshakeTimeout: Duration? = null): MutualSslConfiguration {
-            return MutualSslOptions(keyStore, trustStore, handshakeTimeout)
+                   handshakeTimeout: Duration? = null,
+                   tlsVersions: List<String> = ArtemisTcpTransport.TLS_VERSIONS): MutualSslConfiguration {
+            return MutualSslOptions(keyStore, trustStore, handshakeTimeout, tlsVersions)
         }
     }
 }
@@ -26,7 +34,8 @@ interface MutualSslConfiguration : SslConfiguration {
 
 private class MutualSslOptions(override val keyStore: FileBasedCertificateStoreSupplier,
                                override val trustStore: FileBasedCertificateStoreSupplier,
-                               override val handshakeTimeout: Duration?) : MutualSslConfiguration {
+                               override val handshakeTimeout: Duration?,
+                               override val tlsVersions: List<String>) : MutualSslConfiguration {
     override val useOpenSsl: Boolean = false
 }
 

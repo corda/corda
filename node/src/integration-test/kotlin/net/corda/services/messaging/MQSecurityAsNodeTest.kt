@@ -23,9 +23,11 @@ import net.corda.testing.core.CHARLIE_NAME
 import net.corda.testing.core.singleIdentity
 import net.corda.testing.internal.createDevIntermediateCaCertPath
 import org.apache.activemq.artemis.api.config.ActiveMQDefaultConfiguration
+import org.apache.activemq.artemis.api.core.ActiveMQConnectionTimedOutException
 import org.apache.activemq.artemis.api.core.ActiveMQNotConnectedException
 import org.apache.activemq.artemis.api.core.ActiveMQSecurityException
 import org.assertj.core.api.Assertions.assertThatExceptionOfType
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.bouncycastle.asn1.x509.GeneralName
 import org.bouncycastle.asn1.x509.GeneralSubtree
 import org.bouncycastle.asn1.x509.NameConstraints
@@ -127,7 +129,7 @@ class MQSecurityAsNodeTest : P2PMQSecurityTest() {
         }
 
         val attacker = clientTo(alice.node.configuration.p2pAddress, p2pSslConfig)
-        assertThatExceptionOfType(ActiveMQNotConnectedException::class.java).isThrownBy {
+        assertRejectedByBroker {
             attacker.start(PEER_USER, PEER_USER)
         }
     }
@@ -171,10 +173,25 @@ class MQSecurityAsNodeTest : P2PMQSecurityTest() {
             trustStore.get()[CORDA_ROOT_CA] = rootCa3.certificate
             trustStore.get()["$CORDA_ROOT_CA-2"] = DEV_ROOT_CA.certificate
             keyStore.get().registerDevP2pCertificates(CHARLIE_NAME, rootCa3.certificate, intermediateCa3)
-            assertThatExceptionOfType(ActiveMQNotConnectedException::class.java).isThrownBy {
+            assertRejectedByBroker {
                 clientTo(bob.node.configuration.p2pAddress, this).start(PEER_USER, PEER_USER)
             }
         }
+    }
+
+    /**
+     * The client trusts the broker, and the broker rejects the client's certificate. How an Artemis client learns of that depends on
+     * the TLS version:
+     * - With TLS 1.2 the client's handshake fails, and Artemis reports that it could not connect.
+     * - With TLS 1.3 the client's handshake is complete before the broker has looked at the client's certificate. The Artemis client
+     * then finds out only because the broker never answers: it gives up waiting for the cluster topology after its call timeout
+     * of 30 seconds, and the error does not mention the certificate.
+     */
+    private fun assertRejectedByBroker(connect: () -> Unit) {
+        assertThatThrownBy { connect() }.isInstanceOfAny(
+                ActiveMQNotConnectedException::class.java,
+                ActiveMQConnectionTimedOutException::class.java
+        )
     }
 
     override fun `send message to notifications address`() {

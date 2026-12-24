@@ -188,7 +188,38 @@ class AMQPBridgeTest {
         artemisServer.stop()
     }
 
-    private fun createArtemis(sourceQueueName: String?, crlCheckSoftFail: Boolean = true): Triple<ArtemisMessagingServer, ArtemisMessagingClient, BridgeManager> {
+    @Test(timeout=300_000)
+    fun `bridge connects with TLS 1_3`() {
+        assertBridgeConnectsWith(TLS_1_3, bridgeTlsVersions = TLS_1_3_AND_1_2)
+    }
+
+    @Test(timeout=300_000)
+    fun `bridge which is limited to TLS 1_2 connects with TLS 1_2`() {
+        assertBridgeConnectsWith(TLS_1_2, bridgeTlsVersions = TLS_1_2_ONLY)
+    }
+
+    private fun assertBridgeConnectsWith(expectedTlsVersion: String, bridgeTlsVersions: List<String>) {
+        val sourceQueueName = "internal.peers." + bob.publicKey.toStringShort()
+        val (artemisServer, artemisClient, bridge) = createArtemis(sourceQueueName, tlsVersions = bridgeTlsVersions)
+        try {
+            // The server allows both versions, so the version of the connection is the choice of the bridge.
+            createAMQPServer().use {
+                val connectedFuture = it.onConnection.toFuture()
+                it.start()
+                val connectedResult = connectedFuture.get()
+                assertEquals(true, connectedResult.connected)
+                assertEquals(expectedTlsVersion, connectedResult.tlsVersion)
+            }
+        } finally {
+            bridge.stop()
+            artemisClient.stop()
+            artemisServer.stop()
+        }
+    }
+
+    private fun createArtemis(sourceQueueName: String?,
+                              crlCheckSoftFail: Boolean = true,
+                              tlsVersions: List<String> = TLS_1_3_AND_1_2): Triple<ArtemisMessagingServer, ArtemisMessagingClient, BridgeManager> {
         val baseDir = temporaryFolder.root.toPath() / "artemis"
         val certificatesDirectory = baseDir / "certificates"
         val p2pSslConfiguration = CertificateStoreStubs.P2P.withCertificatesDirectory(certificatesDirectory)
@@ -218,7 +249,8 @@ class AMQPBridgeTest {
                 artemisConfig.crlCheckSoftFail.toRevocationConfig(),
                 false, { ArtemisMessagingClient(artemisConfig.p2pSslOptions, artemisAddress, MAX_MESSAGE_SIZE) }, trace = false,
                 sslHandshakeTimeout = null,
-                bridgeConnectionTTLSeconds = 0)
+                bridgeConnectionTTLSeconds = 0,
+                tlsVersions = tlsVersions)
         bridgeManager.start()
         val artemis = artemisClient.started!!
         if (sourceQueueName != null) {

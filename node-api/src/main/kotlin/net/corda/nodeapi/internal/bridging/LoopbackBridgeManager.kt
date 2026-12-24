@@ -10,6 +10,7 @@ import net.corda.nodeapi.internal.ArtemisMessagingComponent.Companion.NODE_P2P_U
 import net.corda.nodeapi.internal.ArtemisMessagingComponent.RemoteInboxAddress.Companion.translateInboxAddressToLocalQueue
 import net.corda.nodeapi.internal.ArtemisMessagingComponent.RemoteInboxAddress.Companion.translateLocalQueueToInboxAddress
 import net.corda.nodeapi.internal.ArtemisSessionProvider
+import net.corda.nodeapi.internal.ArtemisTcpTransport
 import net.corda.nodeapi.internal.ArtemisConstants.MESSAGE_ID_KEY
 import net.corda.nodeapi.internal.config.CertificateStore
 import net.corda.nodeapi.internal.protonwrapper.messages.impl.SendableMessageImpl
@@ -42,11 +43,13 @@ class LoopbackBridgeManager(keyStore: CertificateStore,
                             private val isLocalInbox: (String) -> Boolean,
                             trace: Boolean,
                             sslHandshakeTimeout: Duration? = null,
-                            bridgeConnectionTTLSeconds: Int = 0) : AMQPBridgeManager(keyStore, trustStore, useOpenSSL, proxyConfig,
+                            bridgeConnectionTTLSeconds: Int = 0,
+                            tlsVersions: List<String> = ArtemisTcpTransport.TLS_VERSIONS) : AMQPBridgeManager(keyStore, trustStore,
+                                                                                     useOpenSSL, proxyConfig,
                                                                                      maxMessageSize, revocationConfig, enableSNI,
                                                                                      artemisMessageClientFactory, bridgeMetricsService,
                                                                                      trace, sslHandshakeTimeout,
-                                                                                     bridgeConnectionTTLSeconds) {
+                                                                                     bridgeConnectionTTLSeconds, tlsVersions) {
 
     companion object {
         private val log = contextLogger()

@@ -167,7 +167,7 @@ class ProtonWrapperTests {
 
         val serverSocket = serverSocketFactory.createServerSocket(serverPort) as SSLServerSocket
         val serverParams = SSLParameters(ArtemisTcpTransport.CIPHER_SUITES.toTypedArray(),
-                arrayOf("TLSv1.2"))
+                ArtemisTcpTransport.TLS_VERSIONS.toTypedArray())
         serverParams.wantClientAuth = true
         serverParams.needClientAuth = true
         serverParams.endpointIdentificationAlgorithm = null // Reconfirm default no server name indication, use our own validator.
@@ -248,7 +248,7 @@ class ProtonWrapperTests {
 
         val serverSocket = serverSocketFactory.createServerSocket(serverPort) as SSLServerSocket
         val serverParams = SSLParameters(ArtemisTcpTransport.CIPHER_SUITES.toTypedArray(),
-                arrayOf("TLSv1.2"))
+                ArtemisTcpTransport.TLS_VERSIONS.toTypedArray())
         serverParams.wantClientAuth = true
         serverParams.needClientAuth = true
         serverParams.endpointIdentificationAlgorithm = null // Reconfirm default no server name indication, use our own validator.

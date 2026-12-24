@@ -324,6 +324,33 @@ class NodeConfigurationImplTest {
     }
 
     @Test(timeout=6_000)
+    fun `tlsVersions allows TLS 1_3 and TLS 1_2 unless it is set`() {
+        val nodeConfig = getConfig("working-config.conf").parseAsNodeConfiguration().value()
+        assertEquals(listOf("TLSv1.3", "TLSv1.2"), nodeConfig.p2pSslOptions.tlsVersions)
+    }
+
+    @Test(timeout=6_000)
+    fun `tlsVersions limits the TLS versions of the node`() {
+        val rawConfig = getConfig("working-config.conf", ConfigFactory.parseMap(mapOf("tlsVersions" to listOf("TLSv1.2"))))
+        val nodeConfig = rawConfig.parseAsNodeConfiguration().value()
+        assertEquals(listOf("TLSv1.2"), nodeConfig.p2pSslOptions.tlsVersions)
+    }
+
+    @Test(timeout=6_000)
+    fun `tlsVersions rejects versions other than TLS 1_3 and TLS 1_2`() {
+        val rawConfig = getConfig("working-config.conf", ConfigFactory.parseMap(mapOf("tlsVersions" to listOf("TLSv1.2", "TLSv1.1"))))
+        val errors = rawConfig.parseAsNodeConfiguration().errors
+        assertThat(errors).hasSize(1)
+        assertThat(errors.single().message).contains("'tlsVersions'").contains("TLSv1.1")
+    }
+
+    @Test(timeout=6_000)
+    fun `tlsVersions must not be empty`() {
+        val errors = testConfiguration.copy(tlsVersions = emptyList()).validate()
+        assertThat(errors).containsExactly("'tlsVersions': at least one TLS version is required")
+    }
+
+    @Test(timeout=6_000)
     fun `absolute network parameters path is set as specified by node config`() {
         val nodeConfig = getConfig("working-config.conf", ConfigFactory.parseMap(mapOf("networkParametersPath" to tempFolder.root.canonicalPath))).parseAsNodeConfiguration().value()
         assertEquals(nodeConfig.networkParametersPath, tempFolder.root.toPath())

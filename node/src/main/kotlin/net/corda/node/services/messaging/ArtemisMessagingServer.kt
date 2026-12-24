@@ -195,7 +195,8 @@ class ArtemisMessagingServer(
                 val rpcSslConfig = with(config.rpcOptions) {
                     if (useSsl) requireNotNull(sslConfig) { "'rpcSettings.ssl' is mandatory when 'rpcSettings.useSsl' is specified" } else null
                 }
-                addAcceptorConfiguration(rpcAcceptorTcpTransport(rpcAddresses.primary, rpcSslConfig, maxMessageSize, threadPoolName = "RPCServer"))
+                addAcceptorConfiguration(rpcAcceptorTcpTransport(rpcAddresses.primary, rpcSslConfig, maxMessageSize, threadPoolName = "RPCServer",
+                        tlsVersions = config.p2pSslOptions.tlsVersions))
                 if (rpcAddresses.admin != rpcAddresses.primary) {
                     addAcceptorConfiguration(rpcInternalAcceptorTcpTransport(rpcAddresses.admin, rpcSslOptions!!, maxMessageSize, threadPoolName = "RPCServerAdmin"))
                 }
