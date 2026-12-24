@@ -293,6 +293,46 @@ pipeline {
             }
         }
 
+        // Temporary: also publish to the new Artifactory instance (software2) until we have switched over to it.
+        // Only the publishing goes to software2, dependencies are still resolved from software.
+        stage('Publish to Artifactory (software2)') {
+            when {
+                expression { isReleaseTag }
+            }
+            steps {
+                rtServer(
+                        id: 'R3-Artifactory-2',
+                        url: 'https://software2.r3.com/artifactory',
+                        credentialsId: 'artifactory-credentials-2'
+                )
+                rtGradleDeployer(
+                        id: 'deployer-2',
+                        serverId: 'R3-Artifactory-2',
+                        repo: 'corda-releases'
+                )
+                // The docs module defines its own Artifactory server and ignores the deployer above. It uses software2 and
+                // these credentials because of -PpublishToSoftware2.
+                withCredentials([
+                        usernamePassword(credentialsId: 'artifactory-credentials-2',
+                                usernameVariable: 'CORDA_ARTIFACTORY_USERNAME_2',
+                                passwordVariable: 'CORDA_ARTIFACTORY_PASSWORD_2')
+                ]) {
+                    rtGradleRun(
+                            usesPlugin: true,
+                            useWrapper: true,
+                            switches: '-s --info -DpublishApiDocs -PpublishToSoftware2',
+                            tasks: 'artifactoryPublish',
+                            deployerId: 'deployer-2',
+                            buildName: env.ARTIFACTORY_BUILD_NAME
+                    )
+                }
+                rtPublishBuildInfo(
+                        serverId: 'R3-Artifactory-2',
+                        buildName: env.ARTIFACTORY_BUILD_NAME
+                )
+            }
+        }
+
         stage('Publish Release Candidate to Internal Repository') {
             when {
                 expression { isReleaseCandidate }
@@ -310,6 +350,29 @@ pipeline {
                             'docker:pushDockerImage',
                             '--image OFFICIAL',
                             '--registry-url=entdocker.software.r3.com'
+                            ].join(' ')
+                }
+            }
+        }
+
+        // Temporary: also push the image to the new Artifactory instance (software2) until we have switched over to it.
+        stage('Publish Release Candidate to Internal Repository (software2)') {
+            when {
+                expression { isReleaseCandidate }
+            }
+            steps {
+                withCredentials([
+                        usernamePassword(credentialsId: 'docker-image-pusher-os-2',
+                                usernameVariable: 'DOCKER_USERNAME',
+                                passwordVariable: 'DOCKER_PASSWORD')
+                ]) {
+                    sh script: [
+                            './gradlew',
+                            COMMON_GRADLE_PARAMS,
+                            '-Pdocker.image.repository=entdocker.software2.r3.com/corda',
+                            'docker:pushDockerImage',
+                            '--image OFFICIAL',
+                            '--registry-url=entdocker.software2.r3.com'
                             ].join(' ')
                 }
             }
