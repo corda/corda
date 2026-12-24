@@ -160,6 +160,33 @@ class DataEncoderTest {
         }
     }
 
+    /**
+     * Fixed bytes, as proton-j 0.35.0 encodes this tree (computed with its DataImpl): fails, on its own, if either encoder's
+     * output changes, for instance after a proton-j upgrade that changes DataImpl's encoding, which the comparisons above
+     * would follow.
+     */
+    @Test(timeout = 300_000)
+    fun `golden bytes`() {
+        val build: Data.() -> Unit = {
+            putDescribed(); enter()
+            putSymbol(Symbol.valueOf("net.corda:\u00e9"))
+            putList(); enter()
+            putInt(1); putInt(-129); putUnsignedInteger(UnsignedInteger.valueOf(0)); putUnsignedInteger(UnsignedInteger.valueOf(300))
+            putUnsignedLong(UnsignedLong.valueOf(0)); putLong(128); putString("caf\u00e9 \u20ac"); putBinary(byteArrayOf(1, 2, 3))
+            putNull(); putBoolean(true); putBoolean(false); putList()
+            putMap(); enter(); putString("k"); putDouble(1.5); exit()
+            putDescribed(); enter(); putSymbol(Symbol.valueOf("d")); exit()
+            putTimestamp(Date(1_766_000_000_000L)); putUUID(UUID(1, 2)); putChar(0x1F600); putSymbol(Symbol.valueOf("s"))
+            exit(); exit()
+        }
+        val golden = "00a30b6e65742e636f7264613a3fc06212540171ffffff7f43700000012c44810000000000000080a109636166c3a920e282aca00301020340" +
+                "414245c10d02a1016b823ff800000000000000a3016440830000019b2dcd7c009800000000000000010000000000000002730001f600a30173"
+        assertThat(DataEncoder.encodeSinglePass(data(build))!!.toHex()).isEqualTo(golden)
+        assertThat(data(build).encode().array.toHex()).isEqualTo(golden)
+    }
+
+    private fun ByteArray.toHex(): String = joinToString("") { String.format("%02x", it) }
+
     @Test(timeout = 300_000)
     fun `random trees`() {
         val random = Random(20261224)
@@ -200,14 +227,15 @@ class DataEncoderTest {
                     0, 1 -> { data.putList(); data.enter(); putLevel(data, depth + 1); data.exit() }
                     2 -> {
                         data.putDescribed(); data.enter()
-                        when (random.nextInt(4)) {
+                        when (random.nextInt(5)) {
                             0 -> Unit
-                            1 -> data.putSymbol(Symbol.valueOf("net.corda:" + random.nextInt()))
-                            else -> { data.putSymbol(Symbol.valueOf("net.corda:" + random.nextInt())); putElement(data, depth + 1) }
+                            1 -> putDescriptor(data, depth)
+                            else -> { putDescriptor(data, depth); putElement(data, depth + 1) }
                         }
                         data.exit()
                     }
-                    else -> { data.putMap(); data.enter(); repeat(random.nextInt(4) * 2) { putElement(data, depth + 1) }; data.exit() }
+                    // Maps with an odd number of members too: DataImpl doesn't check.
+                    else -> { data.putMap(); data.enter(); repeat(random.nextInt(7)) { putElement(data, depth + 1) }; data.exit() }
                 }
                 return
             }
@@ -232,8 +260,33 @@ class DataEncoderTest {
                 17 -> data.putUUID(UUID(random.nextLong(), random.nextLong()))
                 18 -> data.putBinary(ByteArray(interestingLength()).also { random.nextBytes(it) })
                 19 -> data.putString(randomString(interestingLength()))
-                else -> data.putSymbol(Symbol.valueOf("s".repeat(random.nextInt(256))))
+                else -> data.putSymbol(randomSymbol())
             }
+        }
+
+        /** A descriptor: usually a symbol, sometimes a ulong (as AMQP's own types) or anything else. */
+        private fun putDescriptor(data: Data, depth: Int) {
+            when (random.nextInt(4)) {
+                0 -> data.putUnsignedLong(UnsignedLong.valueOf(interestingLong()))
+                1 -> putElement(data, depth + 1)
+                else -> data.putSymbol(randomSymbol())
+            }
+        }
+
+        /** At most 255 characters; now and then with characters outside ASCII, including surrogate pairs, written as '?'. */
+        private fun randomSymbol(): Symbol {
+            val length = random.nextInt(256)
+            if (random.nextInt(4) != 0) return Symbol.valueOf("s".repeat(length))
+            val text = buildString {
+                while (this.length < length) {
+                    append(when (random.nextInt(4)) {
+                        0 -> "\u00e9"
+                        1 -> if (this.length + 2 <= length) "\uD83D\uDE00" else "x"
+                        else -> "net.corda:"[random.nextInt(10)].toString()
+                    })
+                }
+            }
+            return Symbol.valueOf(text.take(length))
         }
 
         private fun interestingInt(): Int = when (random.nextInt(4)) {

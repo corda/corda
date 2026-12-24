@@ -14,14 +14,18 @@ import org.apache.qpid.proton.codec.Data.DataType
  * Here a first walk over the tree, through [Data]'s public cursor, computes every list's, map's and described type's size and
  * member count once, and every string's UTF-8 once; a second walk writes the bytes into an array of the exact size. Each
  * value is written with the constructor that `DataImpl` picks for it: the smallest one for unsigned and signed integers and
- * longs (`0x43`/`0x52`/`0x70`, `0x54`/`0x71`, `0x44`/`0x53`/`0x80`, `0x55`/`0x81`), one-byte or four-byte lengths for binaries,
- * strings and symbols, `0x45` for an empty list, one-byte or four-byte sizes for other lists and for maps (by `DataImpl`'s
- * rule: at most 255 members and 254 bytes of members for the short form), and `0x40` for each missing member of a described
- * type. The tests compare the two encoders on every type at its boundaries, on random trees and on Corda's own objects.
+ * longs (`0x43`/`0x52`/`0x70`, `0x54`/`0x71`, `0x44`/`0x53`/`0x80`, `0x55`/`0x81`), one-byte or four-byte lengths for binaries
+ * and strings, a one-byte length for symbols, `0x45` for an empty list, one-byte or four-byte sizes for other lists and for
+ * maps (by `DataImpl`'s rule: at most 255 members and 254 bytes of members for the short form), and `0x40` for each missing
+ * member of a described type. A symbol's length is its number of characters and its body their US-ASCII encoding, as in
+ * `DataImpl`, which writes fewer bytes than that length for a character outside ASCII (and leaves the rest of the array
+ * zero): this does the same. The tests compare the two encoders on every type at its boundaries, on random trees and on
+ * Corda's own objects, and check fixed bytes so that a change of proton-j's encoding shows up on its own.
  *
- * Trees for which this would have to copy `DataImpl`'s inconsistencies are left to [Data.encode]: arrays (whose members'
- * encodings depend on each other), symbols longer than 255 characters (`DataImpl` sizes them with a four-byte length but
- * writes one byte), described types with more than two members (`DataImpl` throws) and any type this doesn't know.
+ * Trees that `DataImpl` encodes inconsistently in a way this doesn't copy are left to [Data.encode]: arrays (whose members'
+ * encodings depend on each other) and symbols longer than 255 characters (`DataImpl` sizes them with a four-byte length but
+ * writes one byte). So are, defensively, described types with more than two members (`DataImpl` refuses to build one) and
+ * any type this doesn't know.
  *
  * `-Dnet.corda.serialization.amqp.singlePassEncoding=false` uses [Data.encode] throughout;
  * `-Dnet.corda.serialization.amqp.singlePassEncoding.verify=true` encodes both ways and throws if the bytes differ (tests).

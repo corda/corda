@@ -69,3 +69,8 @@ publishing {
         }
     }
 }
+
+// Every AMQP encoding in these tests is compared with proton-j's own (DataEncoder, issue-and-pay-25k T13 round 7).
+tasks.named('test', Test) {
+    systemProperty 'net.corda.serialization.amqp.singlePassEncoding.verify', 'true'
+}
