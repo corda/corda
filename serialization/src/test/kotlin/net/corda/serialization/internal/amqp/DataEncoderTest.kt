@@ -113,6 +113,10 @@ class DataEncoderTest {
         for (length in listOf(0, 1, 30, 254, 255)) assertSameBytesEverywhere { putSymbol(Symbol.valueOf("s".repeat(length))) }
         // Non-ASCII characters in a symbol: written as '?', after a length in characters, as DataImpl does.
         assertSameBytesEverywhere { putSymbol(Symbol.valueOf("net.corda:é")) }
+        // A surrogate pair becomes one '?' for two characters, so the body is shorter than the length: what follows moves
+        // forward and the array ends with a zero, as in DataImpl.
+        assertSameBytesEverywhere { putSymbol(Symbol.valueOf("\uD83D\uDE00x")) }
+        assertSameBytes { putList(); enter(); putSymbol(Symbol.valueOf("\uD83D\uDE00x")); putInt(1); exit() }
     }
 
     @Test(timeout = 300_000)
@@ -161,9 +165,9 @@ class DataEncoderTest {
     }
 
     /**
-     * Fixed bytes, as proton-j 0.35.0 encodes this tree (computed with its DataImpl): fails, on its own, if either encoder's
-     * output changes, for instance after a proton-j upgrade that changes DataImpl's encoding, which the comparisons above
-     * would follow.
+     * Fixed bytes, as proton-j 0.35.0 encodes this tree (computed with its DataImpl). The comparisons above fail if proton-j
+     * changes its encoding (this encoder doesn't follow it); these fail if either encoder changes, for instance if this one
+     * were changed to follow a new proton-j, which would change Corda's wire bytes.
      */
     @Test(timeout = 300_000)
     fun `golden bytes`() {
@@ -181,6 +185,33 @@ class DataEncoderTest {
         }
         val golden = "00a30b6e65742e636f7264613a3fc06212540171ffffff7f43700000012c44810000000000000080a109636166c3a920e282aca00301020340" +
                 "414245c10d02a1016b823ff800000000000000a3016440830000019b2dcd7c009800000000000000010000000000000002730001f600a30173"
+        assertThat(DataEncoder.encodeSinglePass(data(build))!!.toHex()).isEqualTo(golden)
+        assertThat(data(build).encode().array.toHex()).isEqualTo(golden)
+    }
+
+    /** As `golden bytes`, for the other constructors: small forms, the other scalars, four-byte lengths, a short symbol body. */
+    @Test(timeout = 300_000)
+    fun `golden bytes, other constructors`() {
+        val build: Data.() -> Unit = {
+            putList(); enter()
+            putList(); enter()
+            putUnsignedInteger(UnsignedInteger.valueOf(5)); putUnsignedLong(UnsignedLong.valueOf(5)); putLong(5)
+            putUnsignedByte(UnsignedByte.valueOf(7.toByte())); putByte((-7).toByte())
+            putUnsignedShort(UnsignedShort.valueOf(9.toShort())); putShort((-9).toShort())
+            putFloat(1.5f); putDecimal32(Decimal32(1)); putDecimal64(Decimal64(2L)); putDecimal128(Decimal128(3L, 4L))
+            putSymbol(Symbol.valueOf("\uD83D\uDE00x")); putInt(1)
+            exit()
+            putBinary(ByteArray(256))
+            putString("a".repeat(256))
+            putList(); enter(); putBinary(ByteArray(256)); exit()
+            putMap(); enter(); putString("k"); putBinary(ByteArray(256)); exit()
+            exit()
+        }
+        val golden = "d00000046b00000005c03c0d520553055505500751f960000961fff7723fc000007400000001840000000000000002940000000000000003" +
+                "0000000000000004a3033f785401b0000001" + "00".repeat(257) +
+                "b100000100" + "61".repeat(256) +
+                "d00000010900000001b0000001" + "00".repeat(257) +
+                "d10000010c00000002a1016bb0000001" + "00".repeat(258)
         assertThat(DataEncoder.encodeSinglePass(data(build))!!.toHex()).isEqualTo(golden)
         assertThat(data(build).encode().array.toHex()).isEqualTo(golden)
     }
@@ -372,8 +403,8 @@ class DataEncoderTest {
             val expected = dataFor(obj).encode().array
             assertThat(DataEncoder.encodeSinglePass(dataFor(obj))).isEqualTo(expected)
         }
-        // And whole envelopes, as serialized: the same bytes with either encoder (the switch is read once, so compare
-        // against the bytes the wrapped object's own Data gives, framed by proton-j).
+        // And through CachingWrapper, which the serializer uses: its bytes are proton-j's for the same object (the switch is
+        // read once, so compare against the bytes the object's own Data gives with Data.encode).
         for (obj in objects) {
             val wrapper = CachingWrapper { data -> SerializationOutput(factory).writeObject(obj, data, testSerializationContext) }
             assertThat(wrapper.bytes).isEqualTo(dataFor(obj).encode().array)

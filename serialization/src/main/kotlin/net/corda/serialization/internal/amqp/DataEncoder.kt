@@ -18,8 +18,9 @@ import org.apache.qpid.proton.codec.Data.DataType
  * and strings, a one-byte length for symbols, `0x45` for an empty list, one-byte or four-byte sizes for other lists and for
  * maps (by `DataImpl`'s rule: at most 255 members and 254 bytes of members for the short form), and `0x40` for each missing
  * member of a described type. A symbol's length is its number of characters and its body their US-ASCII encoding, as in
- * `DataImpl`, which writes fewer bytes than that length for a character outside ASCII (and leaves the rest of the array
- * zero): this does the same. The tests compare the two encoders on every type at its boundaries, on random trees and on
+ * `DataImpl`. A character outside ASCII becomes one `?`, and a surrogate pair also becomes one `?`, so for a pair `DataImpl`
+ * writes fewer bytes than the length it gave (moving what follows forward and leaving the end of the array zero): this
+ * does the same. The tests compare the two encoders on every type at its boundaries, on random trees and on
  * Corda's own objects, and check fixed bytes so that a change of proton-j's encoding shows up on its own.
  *
  * Trees that `DataImpl` encodes inconsistently in a way this doesn't copy are left to [Data.encode]: arrays (whose members'
