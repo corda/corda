@@ -64,6 +64,7 @@ import net.corda.nodeapi.internal.bridging.BridgeControlListener
 import net.corda.nodeapi.internal.config.User
 import net.corda.nodeapi.internal.crypto.X509Utilities
 import net.corda.nodeapi.internal.persistence.CouldNotCreateDataSourceException
+import net.corda.nodeapi.internal.protonwrapper.netty.JdkHybridGroupCheck
 import net.corda.nodeapi.internal.protonwrapper.netty.toRevocationConfig
 import net.corda.nodeapi.internal.rpc.client.AMQPClientSerializationScheme
 import net.corda.nodeapi.internal.serialization.amqp.AMQPServerSerializationScheme
@@ -249,6 +250,9 @@ open class Node(configuration: NodeConfiguration,
                                                      { "Currently nodes must have a primary address and optionally one serviced address" }
 
         network as P2PMessagingClient
+
+        // Says in the log whether the JDK offers the hybrid group. Nothing depends on the answer.
+        JdkHybridGroupCheck.logResult(log, configuration.p2pSslOptions.tlsVersions)
 
         if (System.getProperty("io.netty.allocator.numHeapArenas").isNullOrBlank()) {
             // Netty arenas are approx 16MB each when max'd out.  Set arenas based on memory, not core count, unless memory is abundant.
