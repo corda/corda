@@ -6,6 +6,7 @@ import org.junit.Test
 import org.junit.jupiter.api.assertThrows
 import java.lang.IllegalArgumentException
 import kotlin.test.assertEquals
+import kotlin.test.assertSame
 
 class SecureHashTest {
     @Test(timeout=300_000)
@@ -71,5 +72,18 @@ class SecureHashTest {
         assertThrows<IllegalArgumentException> {
             SecureHash.hashAs("sha3-256", "abc".toByteArray())
         }
+    }
+
+    @Test(timeout = 300_000)
+    fun `sha256Twice is SHA-256 of SHA-256 and returns the interned value`() {
+        val data = "abc".toByteArray()
+        val twice = SecureHash.sha256Twice(data)
+        assertEquals("4F8B42C22DD3729B519BA6F68D2DA7CC5B2D606D05DAED5AD5128CC03E6C6358", twice.toString())
+        assertEquals(SecureHash.sha256(SecureHash.sha256(data).bytes), twice)
+        assertSame(twice, SecureHash.sha256Twice(data))
+        assertSame(twice, SecureHash.parse(twice.toString()))
+        // The SHA-256 component and nonce hashes are double SHA-256.
+        assertSame(twice, SecureHash.componentHashAs(SHA2_256, data))
+        assertSame(twice, SecureHash.nonceHashAs(SHA2_256, data))
     }
 }

@@ -276,7 +276,7 @@ sealed class SecureHash(bytes: ByteArray) : OpaqueBytes(bytes) {
          * @param bytes The [ByteArray] to hash.
          */
         @JvmStatic
-        fun sha256Twice(bytes: ByteArray) = sha256(sha256(bytes).bytes)
+        fun sha256Twice(bytes: ByteArray) = sha256(digestAs(SHA2_256, bytes)) // the inner hash is not kept, so not interned
 
         /**
          * Computes the SHA-256 hash of the [String]'s UTF-8 byte contents.
