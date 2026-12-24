@@ -61,7 +61,8 @@ open class AMQPBridgeManager(keyStore: CertificateStore,
                              trace: Boolean,
                              sslHandshakeTimeout: Duration?,
                              private val bridgeConnectionTTLSeconds: Int,
-                             tlsVersions: List<String> = ArtemisTcpTransport.TLS_VERSIONS) : BridgeManager {
+                             tlsVersions: List<String> = ArtemisTcpTransport.TLS_VERSIONS,
+                             tlsKeyExchangeGroups: List<String> = ArtemisTcpTransport.TLS_KEY_EXCHANGE_GROUPS) : BridgeManager {
 
     private val lock = ReentrantLock()
     private val queueNamesToBridgesMap = mutableMapOf<String, MutableList<AMQPBridge>>()
@@ -76,13 +77,15 @@ open class AMQPBridgeManager(keyStore: CertificateStore,
                                         override val sourceX500Name: String? = null,
                                         override val trace: Boolean,
                                         private val _sslHandshakeTimeout: Duration?,
-                                        override val tlsVersions: List<String>) : AMQPConfiguration {
+                                        override val tlsVersions: List<String>,
+                                        override val tlsKeyExchangeGroups: List<String>) : AMQPConfiguration {
         override val sslHandshakeTimeout: Duration
             get() = _sslHandshakeTimeout ?: super.sslHandshakeTimeout
     }
 
     private val amqpConfig: AMQPConfiguration = AMQPConfigurationImpl(keyStore, trustStore, proxyConfig, maxMessageSize, revocationConfig,
-            useOpenSSL, enableSNI, trace = trace, _sslHandshakeTimeout = sslHandshakeTimeout, tlsVersions = tlsVersions)
+            useOpenSSL, enableSNI, trace = trace, _sslHandshakeTimeout = sslHandshakeTimeout, tlsVersions = tlsVersions,
+            tlsKeyExchangeGroups = tlsKeyExchangeGroups)
     private var sharedEventLoopGroup: EventLoopGroup? = null
     private var sslDelegatedTaskExecutor: ExecutorService? = null
     private var artemis: ArtemisSessionProvider? = null
@@ -486,7 +489,7 @@ open class AMQPBridgeManager(keyStore: CertificateStore,
             }
             val newAMQPConfig = with(amqpConfig) { AMQPConfigurationImpl(keyStore, trustStore, proxyConfig, maxMessageSize,
                                                    revocationConfig, useOpenSsl, enableSNI, sourceX500Name, trace, sslHandshakeTimeout,
-                                                   tlsVersions) }
+                                                   tlsVersions, tlsKeyExchangeGroups) }
             val newBridge = AMQPBridge(sourceX500Name, queueName, targets, legalNames, newAMQPConfig)
             bridges += newBridge
             bridgeMetricsService?.bridgeCreated(targets, legalNames)

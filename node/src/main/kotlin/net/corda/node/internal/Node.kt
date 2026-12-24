@@ -348,7 +348,8 @@ open class Node(configuration: NodeConfiguration,
                 configuration.crlCheckSoftFail.toRevocationConfig(),
                 false,
                 artemisMessagingClientFactory,
-                tlsVersions = configuration.p2pSslOptions.tlsVersions
+                tlsVersions = configuration.p2pSslOptions.tlsVersions,
+                tlsKeyExchangeGroups = configuration.p2pSslOptions.tlsKeyExchangeGroups
         )
     }
 

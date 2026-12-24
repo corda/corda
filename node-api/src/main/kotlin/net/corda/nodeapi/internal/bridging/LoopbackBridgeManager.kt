@@ -44,12 +44,14 @@ class LoopbackBridgeManager(keyStore: CertificateStore,
                             trace: Boolean,
                             sslHandshakeTimeout: Duration? = null,
                             bridgeConnectionTTLSeconds: Int = 0,
-                            tlsVersions: List<String> = ArtemisTcpTransport.TLS_VERSIONS) : AMQPBridgeManager(keyStore, trustStore,
+                            tlsVersions: List<String> = ArtemisTcpTransport.TLS_VERSIONS,
+                            tlsKeyExchangeGroups: List<String> = ArtemisTcpTransport.TLS_KEY_EXCHANGE_GROUPS) : AMQPBridgeManager(keyStore, trustStore,
                                                                                      useOpenSSL, proxyConfig,
                                                                                      maxMessageSize, revocationConfig, enableSNI,
                                                                                      artemisMessageClientFactory, bridgeMetricsService,
                                                                                      trace, sslHandshakeTimeout,
-                                                                                     bridgeConnectionTTLSeconds, tlsVersions) {
+                                                                                     bridgeConnectionTTLSeconds, tlsVersions,
+                                                                                     tlsKeyExchangeGroups) {
 
     companion object {
         private val log = contextLogger()

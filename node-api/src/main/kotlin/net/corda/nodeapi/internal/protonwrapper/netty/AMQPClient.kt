@@ -254,7 +254,8 @@ class AMQPClient(private val targets: List<NetworkHostAndPort>,
                         trustManagerFactory,
                         ch.alloc(),
                         parent.nettyThreading.sslDelegatedTaskExecutor,
-                        conf.tlsVersions
+                        conf.tlsVersions,
+                        conf.tlsKeyExchangeGroups
                 )
             } else {
                 createClientSslHandler(

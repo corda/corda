@@ -216,8 +216,14 @@ internal fun createClientOpenSslHandler(target: NetworkHostAndPort,
                                         trustManagerFactory: TrustManagerFactory,
                                         alloc: ByteBufAllocator,
                                         delegateTaskExecutor: Executor,
-                                        tlsVersions: List<String> = ArtemisTcpTransport.TLS_VERSIONS): SslHandler {
-    val sslContext = SslContextBuilder.forClient().sslProvider(SslProvider.OPENSSL).keyManager(keyManagerFactory).trustManager(LoggingTrustManagerFactoryWrapper(trustManagerFactory)).build()
+                                        tlsVersions: List<String> = ArtemisTcpTransport.TLS_VERSIONS,
+                                        keyExchangeGroups: List<String> = ArtemisTcpTransport.TLS_KEY_EXCHANGE_GROUPS): SslHandler {
+    val sslContext = SslContextBuilder.forClient()
+            .sslProvider(SslProvider.OPENSSL)
+            .keyManager(keyManagerFactory)
+            .trustManager(LoggingTrustManagerFactoryWrapper(trustManagerFactory))
+            .keyExchangeGroups(keyExchangeGroups)
+            .build()
     val sslEngine = sslContext.newEngine(alloc, target.host, target.port)
     sslEngine.enabledProtocols = tlsVersions.toTypedArray()
     sslEngine.enabledCipherSuites = ArtemisTcpTransport.CIPHER_SUITES.toTypedArray()
@@ -251,8 +257,9 @@ internal fun createServerOpenSslHandler(keyManagerFactory: KeyManagerFactory,
                                         trustManagerFactory: TrustManagerFactory,
                                         alloc: ByteBufAllocator,
                                         delegateTaskExecutor: Executor,
-                                        tlsVersions: List<String> = ArtemisTcpTransport.TLS_VERSIONS): SslHandler {
-    val sslContext = getServerSslContextBuilder(keyManagerFactory, trustManagerFactory, tlsVersions).build()
+                                        tlsVersions: List<String> = ArtemisTcpTransport.TLS_VERSIONS,
+                                        keyExchangeGroups: List<String> = ArtemisTcpTransport.TLS_KEY_EXCHANGE_GROUPS): SslHandler {
+    val sslContext = getServerSslContextBuilder(keyManagerFactory, trustManagerFactory, tlsVersions, keyExchangeGroups).build()
     val sslEngine = sslContext.newEngine(alloc)
     sslEngine.useClientMode = false
     return SslHandler(sslEngine, false, delegateTaskExecutor)
@@ -273,9 +280,10 @@ fun createAndInitSslContext(keyManagerFactory: KeyManagerFactory, trustManagerFa
  */
 internal fun createServerSNIOpenSniHandler(keyManagerFactoriesMap: Map<String, KeyManagerFactory>,
                                            trustManagerFactory: TrustManagerFactory,
-                                           tlsVersions: List<String> = ArtemisTcpTransport.TLS_VERSIONS): SniHandler {
+                                           tlsVersions: List<String> = ArtemisTcpTransport.TLS_VERSIONS,
+                                           keyExchangeGroups: List<String> = ArtemisTcpTransport.TLS_KEY_EXCHANGE_GROUPS): SniHandler {
     // Default value can be any in the map.
-    val sslCtxBuilder = getServerSslContextBuilder(keyManagerFactoriesMap.values.first(), trustManagerFactory, tlsVersions)
+    val sslCtxBuilder = getServerSslContextBuilder(keyManagerFactoriesMap.values.first(), trustManagerFactory, tlsVersions, keyExchangeGroups)
     val mapping = DomainWildcardMappingBuilder(sslCtxBuilder.build())
     keyManagerFactoriesMap.forEach {
         mapping.add(it.key, sslCtxBuilder.keyManager(it.value).build())
@@ -285,13 +293,15 @@ internal fun createServerSNIOpenSniHandler(keyManagerFactoriesMap: Map<String, K
 
 private fun getServerSslContextBuilder(keyManagerFactory: KeyManagerFactory,
                                        trustManagerFactory: TrustManagerFactory,
-                                       tlsVersions: List<String>): SslContextBuilder {
+                                       tlsVersions: List<String>,
+                                       keyExchangeGroups: List<String>): SslContextBuilder {
     return SslContextBuilder.forServer(keyManagerFactory)
             .sslProvider(SslProvider.OPENSSL)
             .trustManager(LoggingTrustManagerFactoryWrapper(trustManagerFactory))
             .clientAuth(ClientAuth.REQUIRE)
             .ciphers(ArtemisTcpTransport.CIPHER_SUITES)
             .protocols(tlsVersions)
+            .keyExchangeGroups(keyExchangeGroups)
 }
 
 internal fun splitKeystore(config: AMQPConfiguration): Map<String, CertHoldingKeyManagerFactoryWrapper> {

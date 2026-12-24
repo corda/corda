@@ -17,6 +17,13 @@ interface SslConfiguration {
      */
     val tlsVersions: List<String> get() = ArtemisTcpTransport.TLS_VERSIONS
 
+    /**
+     * The key exchange groups which connections made or accepted with this configuration offer and accept, in order of preference.
+     * Only the OpenSSL engine takes the list, see [ArtemisTcpTransport.TLS_KEY_EXCHANGE_GROUPS]: it has no effect unless
+     * [useOpenSsl] is set.
+     */
+    val tlsKeyExchangeGroups: List<String> get() = ArtemisTcpTransport.TLS_KEY_EXCHANGE_GROUPS
+
     companion object {
         fun mutual(keyStore: FileBasedCertificateStoreSupplier,
                    trustStore: FileBasedCertificateStoreSupplier,

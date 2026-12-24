@@ -1,6 +1,8 @@
 package net.corda.nodeapi.internal.protonwrapper.netty
 
+import io.netty.handler.ssl.OpenSslContextOption
 import io.netty.handler.ssl.ReferenceCountedOpenSslEngine
+import io.netty.handler.ssl.SslContextBuilder
 import org.slf4j.LoggerFactory
 import java.lang.reflect.Method
 import javax.net.ssl.SSLEngine
@@ -14,6 +16,17 @@ private val log = LoggerFactory.getLogger("net.corda.nodeapi.internal.protonwrap
  * them: the check for leaked passwords which the tests run over the log takes it for the start of a secret.
  */
 const val UNKNOWN_KEY_EXCHANGE_GROUP = "unknown"
+
+/**
+ * Sets the key exchange groups which the engines of an OpenSSL context offer and accept, in order of preference. Without this Netty
+ * uses its own list. Up to Netty 4.1.141 that list did not have the hybrid group. Since Netty 4.1.142 it has the hybrid group first
+ * and the classical groups after it, so it never refuses a peer for the lack of the hybrid group. The option has no effect on a JDK
+ * context.
+ */
+fun SslContextBuilder.keyExchangeGroups(groups: List<String>): SslContextBuilder {
+    require(groups.isNotEmpty()) { "At least one key exchange group is required" }
+    return option(OpenSslContextOption.GROUPS, groups.toTypedArray())
+}
 
 /**
  * The key exchange group which the handshake of this engine negotiated, as the engine names it, for example "X25519MLKEM768" or

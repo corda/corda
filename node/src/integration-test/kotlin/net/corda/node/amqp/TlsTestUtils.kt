@@ -46,8 +46,19 @@ internal val CORDA_TLS_1_3_SUITES = listOf("TLS_AES_256_GCM_SHA384", "TLS_AES_12
 /** BoringSSL does not let the caller choose TLS 1.3 suites, so two BoringSSL peers may use any of the three it has. */
 internal val BORINGSSL_TLS_1_3_SUITES = CORDA_TLS_1_3_SUITES + "TLS_CHACHA20_POLY1305_SHA256"
 
-/** The name BoringSSL gives the group which two peers agree on when neither of them asks for anything else. */
+/** The name BoringSSL gives the group which two peers agree on when one of them does not have the hybrid group. */
 internal const val CLASSICAL_KEY_EXCHANGE_GROUP = "X25519"
+
+internal const val HYBRID_KEY_EXCHANGE_GROUP = ArtemisTcpTransport.HYBRID_KEY_EXCHANGE_GROUP
+
+/** What a peer offers which has the hybrid key exchange group: the default of this release on the OpenSSL engine. */
+internal val HYBRID_AND_CLASSICAL_GROUPS: List<String> = ArtemisTcpTransport.TLS_KEY_EXCHANGE_GROUPS
+
+/**
+ * What Netty up to 4.1.141 offers on the OpenSSL engine when it is told nothing, which is what a release without the hybrid group
+ * offers.
+ */
+internal val CLASSICAL_GROUPS_ONLY: List<String> = ArtemisTcpTransport.TLS_KEY_EXCHANGE_GROUPS - ArtemisTcpTransport.HYBRID_KEY_EXCHANGE_GROUP
 
 internal fun engineName(openSsl: Boolean): String = if (openSsl) "OpenSSL" else "JDK"
 
@@ -71,7 +82,8 @@ internal fun amqpConfiguration(peer: TlsPeer,
                                versions: List<String>,
                                client: Boolean = false,
                                revocationMode: RevocationConfig.Mode = RevocationConfig.Mode.SOFT_FAIL,
-                               handshakeTimeout: Duration? = null): AMQPConfiguration {
+                               handshakeTimeout: Duration? = null,
+                               keyExchangeGroups: List<String> = ArtemisTcpTransport.TLS_KEY_EXCHANGE_GROUPS): AMQPConfiguration {
     return object : AMQPConfiguration {
         override val keyStore = peer.keyStore
         override val trustStore = peer.trustStore
@@ -80,16 +92,20 @@ internal fun amqpConfiguration(peer: TlsPeer,
         override val useOpenSsl: Boolean = openSsl
         override val sourceX500Name: String? = if (client) peer.name.toString() else null
         override val tlsVersions: List<String> = versions
+        override val tlsKeyExchangeGroups: List<String> = keyExchangeGroups
         override val sslHandshakeTimeout: Duration get() = handshakeTimeout ?: super.sslHandshakeTimeout
     }
 }
 
 /** The same key store and trust store, used with another TLS engine or other TLS versions. */
-internal fun MutualSslConfiguration.withTlsSettings(openSsl: Boolean = this.useOpenSsl, versions: List<String> = this.tlsVersions): MutualSslConfiguration {
+internal fun MutualSslConfiguration.withTlsSettings(openSsl: Boolean = this.useOpenSsl,
+                                                    versions: List<String> = this.tlsVersions,
+                                                    keyExchangeGroups: List<String> = this.tlsKeyExchangeGroups): MutualSslConfiguration {
     val original = this
     return object : MutualSslConfiguration by original {
         override val useOpenSsl: Boolean = openSsl
         override val tlsVersions: List<String> = versions
+        override val tlsKeyExchangeGroups: List<String> = keyExchangeGroups
     }
 }
 

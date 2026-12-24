@@ -64,10 +64,31 @@ class ArtemisTcpTransport {
             return errors
         }
 
+        /** The hybrid key exchange group of TLS 1.3: X25519 together with ML-KEM-768. */
+        const val HYBRID_KEY_EXCHANGE_GROUP = "X25519MLKEM768"
+
+        /**
+         * The key exchange groups which a connection on the OpenSSL engine offers and accepts by default, in order of preference.
+         * The hybrid group is first, so two peers which both list it use it. The groups after it are the ones Netty lists when it is
+         * told nothing, so a peer without the hybrid group connects as before, in one round trip.
+         *
+         * The JDK engine does not take this list. Java 17 has no setting for the groups of one connection, and the JDK builds without
+         * the hybrid group would not know its name.
+         *
+         * This is the default: [SslConfiguration.tlsKeyExchangeGroups] and
+         * [net.corda.nodeapi.internal.protonwrapper.netty.AMQPConfiguration.tlsKeyExchangeGroups] decide for each connection.
+         */
+        val TLS_KEY_EXCHANGE_GROUPS = listOf(HYBRID_KEY_EXCHANGE_GROUP, "x25519", "secp256r1", "secp384r1", "secp521r1")
+
         const val SSL_HANDSHAKE_TIMEOUT_NAME = "Corda-SSLHandshakeTimeout"
         const val TRUST_MANAGER_FACTORY_NAME = "Corda-TrustManagerFactory"
         const val TRACE_NAME = "Corda-Trace"
         const val THREAD_POOL_NAME_NAME = "Corda-ThreadPoolName"
+        /**
+         * The key exchange groups of an acceptor or connector on the OpenSSL engine, separated by commas. Artemis has no such option:
+         * the OpenSSL context factory of the node reads it.
+         */
+        const val KEY_EXCHANGE_GROUPS_NAME = "Corda-KeyExchangeGroups"
 
         // Turn on AMQP support, which needs the protocol jar on the classpath.
         // Unfortunately we cannot disable core protocol as artemis only uses AMQP for interop.
@@ -105,6 +126,10 @@ class ArtemisTcpTransport {
             }
             options[TransportConstants.SSL_PROVIDER] = if (useOpenSsl) TransportConstants.OPENSSL_PROVIDER else TransportConstants.DEFAULT_SSL_PROVIDER
             options[TransportConstants.ENABLED_PROTOCOLS_PROP_NAME] = tlsVersions.toTransportOption()
+            if (useOpenSsl) {
+                require(tlsKeyExchangeGroups.isNotEmpty()) { "At least one key exchange group is required to create a TLS transport" }
+                options[KEY_EXCHANGE_GROUPS_NAME] = tlsKeyExchangeGroups.joinToString(",")
+            }
             options[SSL_HANDSHAKE_TIMEOUT_NAME] = handshakeTimeout ?: DEFAULT_SSL_HANDSHAKE_TIMEOUT
         }
 
