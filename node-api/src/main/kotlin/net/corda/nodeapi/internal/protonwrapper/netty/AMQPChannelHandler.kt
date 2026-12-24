@@ -76,6 +76,7 @@ internal class AMQPChannelHandler(private val serverMode: Boolean,
     private var requestedServerName: String? = null
     private var tlsVersion: String? = null
     private var tlsCipherSuite: String? = null
+    private var tlsKeyExchangeGroup: String? = null
     // Client only: the event to pass to onOpen once the server has answered. Only touched from the channel's event loop.
     private var pendingOpen: ConnectionChange? = null
     private var pendingOpenTimeout: ScheduledFuture<*>? = null
@@ -152,7 +153,8 @@ internal class AMQPChannelHandler(private val serverMode: Boolean,
             clearPendingOpen()
         }
         if (!suppressClose) {
-            onClose(ch as SocketChannel, ConnectionChange(remoteAddress, remoteCert, false, connectionResult, tlsVersion, tlsCipherSuite))
+            onClose(ch as SocketChannel, ConnectionChange(remoteAddress, remoteCert, false, connectionResult, tlsVersion, tlsCipherSuite,
+                    tlsKeyExchangeGroup))
         }
         eventProcessor?.close()
         ctx.fireChannelInactive()
@@ -285,6 +287,7 @@ internal class AMQPChannelHandler(private val serverMode: Boolean,
         val sslSession = sslHandler.engine().session
         tlsVersion = sslSession.protocol
         tlsCipherSuite = sslSession.cipherSuite
+        tlsKeyExchangeGroup = sslHandler.engine().negotiatedKeyExchangeGroup()
         // Depending on what matching method is used, getting the local certificate is done by selecting the
         // appropriate keyManagerFactory
         val keyManagerFactory = requestedServerName?.let {
@@ -321,11 +324,12 @@ internal class AMQPChannelHandler(private val serverMode: Boolean,
 
         logInfoWithMDC {
             "Handshake completed with subject: $remoteX500Name, requested server name: ${sslHandler.getRequestedServerName()}, " +
-                    "protocol: $tlsVersion, cipher suite: $tlsCipherSuite."
+                    "protocol: $tlsVersion, cipher suite: $tlsCipherSuite, " +
+                    "named group: ${tlsKeyExchangeGroup ?: UNKNOWN_KEY_EXCHANGE_GROUP}."
         }
         createAMQPEngine(ctx)
         val change = ConnectionChange(remoteAddress, remoteCert, connected = true, connectionResult = ConnectionResult.NO_ERROR,
-                tlsVersion = tlsVersion, tlsCipherSuite = tlsCipherSuite)
+                tlsVersion = tlsVersion, tlsCipherSuite = tlsCipherSuite, tlsKeyExchangeGroup = tlsKeyExchangeGroup)
         if (serverMode || tlsVersion == ArtemisTcpTransport.TLS_1_2) {
             onOpen(ctx.channel() as SocketChannel, change)
         } else {

@@ -11,6 +11,8 @@ import net.corda.core.internal.declaredField
 import net.corda.core.utilities.contextLogger
 import net.corda.core.utilities.trace
 import net.corda.nodeapi.internal.ArtemisTcpTransport
+import net.corda.nodeapi.internal.protonwrapper.netty.UNKNOWN_KEY_EXCHANGE_GROUP
+import net.corda.nodeapi.internal.protonwrapper.netty.negotiatedKeyExchangeGroup
 import net.corda.nodeapi.internal.protonwrapper.netty.sslDelegatedTaskExecutor
 import net.corda.nodeapi.internal.setThreadPoolName
 import org.apache.activemq.artemis.api.core.BaseInterceptor
@@ -174,7 +176,8 @@ class NodeNettyAcceptorFactory : AcceptorFactory {
                 when {
                     it.isSuccess -> loggerInfo {
                         "SSL handshake completed in ${duration}ms with $peer, protocol: ${engine().session.protocol}, " +
-                                "cipher suite: ${engine().session.cipherSuite}"
+                                "cipher suite: ${engine().session.cipherSuite}, " +
+                                "named group: ${engine().negotiatedKeyExchangeGroup() ?: UNKNOWN_KEY_EXCHANGE_GROUP}"
                     }
                     it.isCancelled -> loggerWarn { "SSL handshake cancelled after ${duration}ms with $peer" }
                     else -> when (it.cause()) {

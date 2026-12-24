@@ -22,6 +22,7 @@ import net.corda.nodeapi.internal.protonwrapper.netty.AMQPServer
 import net.corda.nodeapi.internal.protonwrapper.netty.ConnectionChange
 import net.corda.nodeapi.internal.protonwrapper.netty.RevocationConfig
 import net.corda.nodeapi.internal.protonwrapper.netty.RevocationConfigImpl
+import net.corda.nodeapi.internal.protonwrapper.netty.negotiatedKeyExchangeGroup
 import net.corda.testing.core.MAX_MESSAGE_SIZE
 import org.apache.activemq.artemis.core.remoting.impl.netty.NettyConnection
 import org.apache.activemq.artemis.core.server.ActiveMQServer
@@ -44,6 +45,9 @@ internal val CORDA_TLS_1_3_SUITES = listOf("TLS_AES_256_GCM_SHA384", "TLS_AES_12
 
 /** BoringSSL does not let the caller choose TLS 1.3 suites, so two BoringSSL peers may use any of the three it has. */
 internal val BORINGSSL_TLS_1_3_SUITES = CORDA_TLS_1_3_SUITES + "TLS_CHACHA20_POLY1305_SHA256"
+
+/** The name BoringSSL gives the group which two peers agree on when neither of them asks for anything else. */
+internal const val CLASSICAL_KEY_EXCHANGE_GROUP = "X25519"
 
 internal fun engineName(openSsl: Boolean): String = if (openSsl) "OpenSSL" else "JDK"
 
@@ -132,13 +136,14 @@ internal fun waitUntil(timeout: Duration, condition: () -> Boolean): Boolean {
 }
 
 /** What the TLS session of one connection of a broker negotiated. */
-internal data class TlsSessionInfo(val localPort: Int, val tlsVersion: String?, val cipherSuite: String?)
+internal data class TlsSessionInfo(val localPort: Int, val tlsVersion: String?, val cipherSuite: String?, val keyExchangeGroup: String? = null)
 
 /** The negotiated TLS version and cipher suite of every connection the broker holds at the moment. */
 internal fun ActiveMQServer.tlsSessions(): List<TlsSessionInfo> {
     return remotingService.connections.mapNotNull { connection ->
         val channel = (connection.transportConnection as? NettyConnection)?.nettyChannel ?: return@mapNotNull null
-        val session = channel.pipeline().get(SslHandler::class.java)?.engine()?.session
-        TlsSessionInfo((channel.localAddress() as InetSocketAddress).port, session?.protocol, session?.cipherSuite)
+        val engine = channel.pipeline().get(SslHandler::class.java)?.engine()
+        val session = engine?.session
+        TlsSessionInfo((channel.localAddress() as InetSocketAddress).port, session?.protocol, session?.cipherSuite, engine?.negotiatedKeyExchangeGroup())
     }
 }

@@ -1,0 +1,57 @@
+package net.corda.nodeapi.internal.protonwrapper.netty
+
+import io.netty.handler.ssl.ReferenceCountedOpenSslEngine
+import org.slf4j.LoggerFactory
+import java.lang.reflect.Method
+import javax.net.ssl.SSLEngine
+
+private val log = LoggerFactory.getLogger("net.corda.nodeapi.internal.protonwrapper.netty.TlsKeyExchange")
+
+/**
+ * What the handshake log lines print for the key exchange group when the TLS engine cannot tell which group it used.
+ *
+ * The log lines call the key exchange group "named group", which is the term of the TLS specification. The word "key" is avoided in
+ * them: the check for leaked passwords which the tests run over the log takes it for the start of a secret.
+ */
+const val UNKNOWN_KEY_EXCHANGE_GROUP = "unknown"
+
+/**
+ * The key exchange group which the handshake of this engine negotiated, as the engine names it, for example "X25519MLKEM768" or
+ * "X25519". It is `null` when the engine cannot tell.
+ *
+ * Only the OpenSSL engine can tell. Java 17 has no API for the group, so the result is always `null` for the JDK engine.
+ */
+fun SSLEngine.negotiatedKeyExchangeGroup(): String? {
+    if (this !is ReferenceCountedOpenSslEngine) return null
+    val getGroupName = TcNative.getGroupName ?: return null
+    // The engine frees its native object under its own lock, so holding the lock keeps the pointer valid for the call.
+    return synchronized(this) {
+        val ssl = sslPointer()
+        if (ssl == 0L) {
+            null
+        } else {
+            try {
+                getGroupName.invoke(null, ssl) as String?
+            } catch (e: ReflectiveOperationException) {
+                log.debug("Could not read the negotiated key exchange group", e)
+                null
+            }
+        }
+    }
+}
+
+/**
+ * Netty does not pass on the negotiated group, but its native library can report it. The library's Java classes are on the class
+ * path at run time only, and older versions (2.0.74, for one) do not have the method, so it is looked up by name.
+ */
+private object TcNative {
+    val getGroupName: Method? = try {
+        Class.forName("io.netty.internal.tcnative.SSL").getMethod("getGroupName", Long::class.javaPrimitiveType)
+    } catch (e: ReflectiveOperationException) {
+        log.info("This version of netty-tcnative cannot report the key exchange group of a TLS connection: $e")
+        null
+    } catch (e: LinkageError) {
+        log.info("This version of netty-tcnative cannot report the key exchange group of a TLS connection: $e")
+        null
+    }
+}
