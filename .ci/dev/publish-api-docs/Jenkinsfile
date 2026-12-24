@@ -36,6 +36,13 @@ pipeline {
             steps {
                 authenticateGradleWrapper()
                 sh "./gradlew :clean :docs:artifactoryPublish -DpublishApiDocs"
+                // Temporary: also publish to the new Artifactory instance (software2) until we have switched over to it.
+                withCredentials([
+                        usernamePassword(credentialsId: 'artifactory-credentials-2',
+                                         usernameVariable: 'CORDA_ARTIFACTORY_USERNAME_2',
+                                         passwordVariable: 'CORDA_ARTIFACTORY_PASSWORD_2')]) {
+                    sh "./gradlew :docs:artifactoryPublish -DpublishApiDocs -PpublishToSoftware2"
+                }
             }
         }
     }

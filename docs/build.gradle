@@ -119,13 +119,16 @@ artifactoryPublish {
     publishPom = false
 }
 
+// -PpublishToSoftware2 publishes to the new Artifactory instance (software2) instead of software
+def publishToSoftware2 = project.hasProperty('publishToSoftware2')
+
 artifactory {
     publish {
-        contextUrl = artifactory_contextUrl
+        contextUrl = publishToSoftware2 ? 'https://software2.r3.com/artifactory' : artifactory_contextUrl
         repository {
             repoKey = 'corda-dependencies-dev'
-            username = System.getenv('CORDA_ARTIFACTORY_USERNAME')
-            password = System.getenv('CORDA_ARTIFACTORY_PASSWORD')
+            username = System.getenv(publishToSoftware2 ? 'CORDA_ARTIFACTORY_USERNAME_2' : 'CORDA_ARTIFACTORY_USERNAME')
+            password = System.getenv(publishToSoftware2 ? 'CORDA_ARTIFACTORY_PASSWORD_2' : 'CORDA_ARTIFACTORY_PASSWORD')
         }
     }
 }
