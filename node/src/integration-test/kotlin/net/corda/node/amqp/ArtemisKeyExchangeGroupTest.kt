@@ -12,6 +12,7 @@ import net.corda.nodeapi.internal.ArtemisMessagingComponent.Companion.P2P_PREFIX
 import net.corda.nodeapi.internal.protonwrapper.messages.MessageStatus
 import net.corda.nodeapi.internal.protonwrapper.netty.AMQPClient
 import net.corda.nodeapi.internal.protonwrapper.netty.ConnectionChange
+import net.corda.nodeapi.internal.protonwrapper.netty.ConnectionResult
 import net.corda.testing.core.BOB_NAME
 import net.corda.testing.core.CHARLIE_NAME
 import net.corda.testing.core.MAX_MESSAGE_SIZE
@@ -115,12 +116,16 @@ class ArtemisKeyExchangeGroupTest {
             } else {
                 null
             }
-            // The connection of the peer is the one which the broker did not have before.
-            val allGroups = broker.tlsSessions().map { it.keyExchangeGroup }
-            assertThat(allGroups).hasSize(ownClientGroups.size + 1)
-            val peerGroupAtBroker = allGroups.toMutableList().apply { ownClientGroups.forEach { remove(it) } }.single()
+            val peerGroupAtBroker = if (peerConnection?.connected == true) groupOfNewConnection(broker, ownClientGroups) else null
             Outcome(ownClientGroups, peerConnection, messageStatus, peerGroupAtBroker)
         }
+    }
+
+    /** The connection of the peer is the one which the broker did not have before. */
+    private fun groupOfNewConnection(broker: ActiveMQServer, groupsBefore: List<String?>): String? {
+        val groupsNow = broker.tlsSessions().map { it.keyExchangeGroup }
+        assertThat(groupsNow).hasSize(groupsBefore.size + 1)
+        return groupsNow.toMutableList().apply { groupsBefore.forEach { remove(it) } }.single()
     }
 
     private fun assertDelivered(outcome: Outcome) {
@@ -178,5 +183,32 @@ class ArtemisKeyExchangeGroupTest {
         assertThat(outcome.ownClientGroups).containsOnlyNulls()
         assertThat(outcome.peerGroupAtBroker).isNull()
         assertThat(outcome.peerConnection?.tlsKeyExchangeGroup).isEqualTo(CLASSICAL_KEY_EXCHANGE_GROUP)
+    }
+
+    @Test(timeout = 300_000)
+    fun `node which requires the hybrid group serves its own client and a peer which offers the group`() {
+        val outcome = connect(nodeGroups = HYBRID_GROUP_ONLY)
+
+        assertDelivered(outcome)
+        assertThat(outcome.ownClientGroups).containsOnly(HYBRID_KEY_EXCHANGE_GROUP)
+        assertThat(outcome.peerGroupAtBroker).isEqualTo(HYBRID_KEY_EXCHANGE_GROUP)
+    }
+
+    /** The peer must learn that it was refused, so that it backs off as it does when its certificate is rejected. */
+    private fun assertRefused(outcome: Outcome) {
+        assertThat(outcome.ownClientGroups).containsOnly(HYBRID_KEY_EXCHANGE_GROUP)
+        assertThat(outcome.peerConnection?.connected).isFalse()
+        assertThat(outcome.peerConnection?.connectionResult).isEqualTo(ConnectionResult.HANDSHAKE_FAILURE)
+        assertThat(outcome.messageStatus).isNull()
+    }
+
+    @Test(timeout = 300_000)
+    fun `node which requires the hybrid group refuses a peer on the JDK engine`() {
+        assertRefused(connect(nodeGroups = HYBRID_GROUP_ONLY, peerOpenSsl = false))
+    }
+
+    @Test(timeout = 300_000)
+    fun `node which requires the hybrid group refuses a peer on the OpenSSL engine without that group`() {
+        assertRefused(connect(nodeGroups = HYBRID_GROUP_ONLY, peerGroups = CLASSICAL_GROUPS_ONLY))
     }
 }

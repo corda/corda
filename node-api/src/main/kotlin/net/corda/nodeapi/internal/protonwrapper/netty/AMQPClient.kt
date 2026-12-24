@@ -279,6 +279,7 @@ class AMQPClient(private val targets: List<NetworkHostAndPort>,
                     conf.password,
                     conf.trace,
                     false,
+                    conf.useOpenSsl && conf.tlsKeyExchangeGroups.requireHybridKeyExchange(),
                     onOpen = { _, change -> onChannelOpen(change) },
                     onClose = { _, change -> onChannelClose(change, target) },
                     onReceive = parent._onReceive::onNext

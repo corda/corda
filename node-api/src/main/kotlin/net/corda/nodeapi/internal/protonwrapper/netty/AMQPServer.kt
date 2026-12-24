@@ -71,6 +71,8 @@ class AMQPServer(val hostName: String,
             val pipeline = ch.pipeline()
             amqpConfiguration.healthCheckPhrase?.let { pipeline.addLast(ModeSelectingChannel.NAME, ModeSelectingChannel(it)) }
             val (sslHandler, keyManagerFactoriesMap) = createSSLHandler(amqpConfiguration, ch)
+            val requireHybridKeyExchange = conf.useOpenSsl && conf.tlsKeyExchangeGroups.requireHybridKeyExchange()
+            if (requireHybridKeyExchange) pipeline.addLast(ServerFirstMessageRefusal.NAME, ServerFirstMessageRefusal())
             pipeline.addLast("sslHandler", sslHandler)
             if (conf.trace) pipeline.addLast("logger", LoggingHandler(LogLevel.INFO))
             val suppressLogs = ch.remoteAddress()?.hostString in amqpConfiguration.silencedIPs
@@ -84,6 +86,7 @@ class AMQPServer(val hostName: String,
                     conf.password,
                     conf.trace,
                     suppressLogs,
+                    requireHybridKeyExchange,
                     onOpen = ::onChannelOpen,
                     onClose = ::onChannelClose,
                     onReceive = parent._onReceive::onNext

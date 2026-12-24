@@ -54,6 +54,9 @@ internal const val HYBRID_KEY_EXCHANGE_GROUP = ArtemisTcpTransport.HYBRID_KEY_EX
 /** What a peer offers which has the hybrid key exchange group: the default of this release on the OpenSSL engine. */
 internal val HYBRID_AND_CLASSICAL_GROUPS: List<String> = ArtemisTcpTransport.TLS_KEY_EXCHANGE_GROUPS
 
+/** What a peer offers which requires the hybrid key exchange group. */
+internal val HYBRID_GROUP_ONLY: List<String> = listOf(ArtemisTcpTransport.HYBRID_KEY_EXCHANGE_GROUP)
+
 /**
  * What Netty up to 4.1.141 offers on the OpenSSL engine when it is told nothing, which is what a release without the hybrid group
  * offers.

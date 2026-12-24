@@ -80,6 +80,12 @@ class ArtemisTcpTransport {
          */
         val TLS_KEY_EXCHANGE_GROUPS = listOf(HYBRID_KEY_EXCHANGE_GROUP, "x25519", "secp256r1", "secp384r1", "secp521r1")
 
+        /**
+         * The key exchange groups of a connection which requires the hybrid group. A peer which does not offer that group is refused:
+         * there is no group the two ends share. This excludes every peer on TLS 1.2 as well, which has no hybrid group.
+         */
+        val TLS_KEY_EXCHANGE_GROUPS_HYBRID_ONLY = listOf(HYBRID_KEY_EXCHANGE_GROUP)
+
         const val SSL_HANDSHAKE_TIMEOUT_NAME = "Corda-SSLHandshakeTimeout"
         const val TRUST_MANAGER_FACTORY_NAME = "Corda-TrustManagerFactory"
         const val TRACE_NAME = "Corda-Trace"

@@ -3,6 +3,7 @@ package net.corda.nodeapi.internal.protonwrapper.netty
 import io.netty.handler.ssl.OpenSslContextOption
 import io.netty.handler.ssl.ReferenceCountedOpenSslEngine
 import io.netty.handler.ssl.SslContextBuilder
+import net.corda.nodeapi.internal.ArtemisTcpTransport
 import org.slf4j.LoggerFactory
 import java.lang.reflect.Method
 import javax.net.ssl.SSLEngine
@@ -68,3 +69,6 @@ private object TcNative {
         null
     }
 }
+
+/** Whether a connection with these key exchange groups refuses every peer which does not offer the hybrid group. */
+fun List<String>.requireHybridKeyExchange(): Boolean = this == ArtemisTcpTransport.TLS_KEY_EXCHANGE_GROUPS_HYBRID_ONLY

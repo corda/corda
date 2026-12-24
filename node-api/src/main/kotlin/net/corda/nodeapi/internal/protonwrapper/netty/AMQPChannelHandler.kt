@@ -59,6 +59,7 @@ internal class AMQPChannelHandler(private val serverMode: Boolean,
                                   private val password: String?,
                                   private val trace: Boolean,
                                   private val suppressLogs: Boolean,
+                                  private val requireHybridKeyExchange: Boolean,
                                   private val onOpen: (SocketChannel, ConnectionChange) -> Unit,
                                   private val onClose: (SocketChannel, ConnectionChange) -> Unit,
                                   private val onReceive: (ReceivedMessage) -> Unit) : ChannelDuplexHandler() {
@@ -376,7 +377,31 @@ internal class AMQPChannelHandler(private val serverMode: Boolean,
         } else {
             logWarnWithMDC("Handshake failure: ${cause.message}")
         }
+        if (requireHybridKeyExchange) {
+            val refusedFirstMessage = serverMode && ServerFirstMessageRefusal.seen(ctx.pipeline(), cause)
+            logFailureWhileRequiringHybridKeyExchange(cause, refusedFirstMessage)
+        }
         ctx.close()
+    }
+
+    /**
+     * What the TLS engines report when a peer has no hybrid group says nothing about groups on the other side, and little on this
+     * one. An operator who has set 'requireHybridKeyExchange' needs to see that it is this setting which keeps a peer out.
+     */
+    private fun logFailureWhileRequiringHybridKeyExchange(cause: Throwable, refusedFirstMessage: Boolean) {
+        val requirement = "this end requires the hybrid key exchange group ${ArtemisTcpTransport.HYBRID_KEY_EXCHANGE_GROUP} " +
+                "('requireHybridKeyExchange')"
+        val howToOffer = "A peer offers that group with TLS 1.3 on the OpenSSL engine ('useOpenSsl')."
+        when {
+            refusedFirstMessage -> logErrorWithMDC("TLS connection from $remoteAddress refused at its first message, while " +
+                    "$requirement. The most likely cause is that the peer did not offer that group. $howToOffer " +
+                    "TLS error: ${cause.message}")
+            !serverMode && connectionResult == ConnectionResult.HANDSHAKE_FAILURE -> logErrorWithMDC("TLS handshake with " +
+                    "$remoteAddress failed, while $requirement. The most likely cause is that the peer does not offer that group. " +
+                    "$howToOffer TLS error: ${cause.message}")
+            !serverMode && cause is ClosedChannelException -> logWarnWithMDC("The peer $remoteAddress closed the connection during " +
+                    "the TLS handshake, while $requirement. If this repeats, the peer may not offer that group. $howToOffer")
+        }
     }
 
     /**

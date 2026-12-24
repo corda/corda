@@ -12,7 +12,9 @@ import net.corda.core.utilities.contextLogger
 import net.corda.core.utilities.trace
 import net.corda.nodeapi.internal.ArtemisTcpTransport
 import net.corda.nodeapi.internal.protonwrapper.netty.UNKNOWN_KEY_EXCHANGE_GROUP
+import net.corda.nodeapi.internal.protonwrapper.netty.ServerFirstMessageRefusal
 import net.corda.nodeapi.internal.protonwrapper.netty.negotiatedKeyExchangeGroup
+import net.corda.nodeapi.internal.protonwrapper.netty.requireHybridKeyExchange
 import net.corda.nodeapi.internal.protonwrapper.netty.sslDelegatedTaskExecutor
 import net.corda.nodeapi.internal.setThreadPoolName
 import org.apache.activemq.artemis.api.core.BaseInterceptor
@@ -127,7 +129,8 @@ class NodeNettyAcceptorFactory : AcceptorFactory {
         override fun getSslHandler(alloc: ByteBufAllocator?, peerHost: String?, peerPort: Int): SslHandler {
             applyThreadPoolName()
             val engine = super.getSslHandler(alloc, peerHost, peerPort).engine()
-            val sslHandler = NodeAcceptorSslHandler(engine, sslDelegatedTaskExecutor, trace)
+            val keyExchangeGroups = (configuration[ArtemisTcpTransport.KEY_EXCHANGE_GROUPS_NAME] as String?)?.split(",")
+            val sslHandler = NodeAcceptorSslHandler(engine, sslDelegatedTaskExecutor, trace, keyExchangeGroups?.requireHybridKeyExchange() == true)
             val handshakeTimeout = configuration[ArtemisTcpTransport.SSL_HANDSHAKE_TIMEOUT_NAME] as Duration?
             if (handshakeTimeout != null) {
                 sslHandler.handshakeTimeoutMillis = handshakeTimeout.toMillis()
@@ -149,22 +152,27 @@ class NodeNettyAcceptorFactory : AcceptorFactory {
 
     private class NodeAcceptorSslHandler(engine: SSLEngine,
                                          delegatedTaskExecutor: Executor,
-                                         private val trace: Boolean) : SslHandler(engine, delegatedTaskExecutor) {
+                                         private val trace: Boolean,
+                                         private val requireHybridKeyExchange: Boolean) : SslHandler(engine, delegatedTaskExecutor) {
         companion object {
             private val nettyLogHandshake = System.getProperty("net.corda.node.services.messaging.nettyLogHandshake")?.toBoolean() ?: false
             private val logger = contextLogger()
         }
 
         override fun handlerAdded(ctx: ChannelHandlerContext) {
-            logHandshake(ctx.channel().remoteAddress())
+            logHandshake(ctx, ctx.channel().remoteAddress())
             super.handlerAdded(ctx)
+            // NettyAcceptor does not let us add handlers, so the one which belongs in front of this handler is added here as well.
+            if (requireHybridKeyExchange) {
+                ctx.pipeline().addBefore(ctx.name(), ServerFirstMessageRefusal.NAME, ServerFirstMessageRefusal())
+            }
             // Unfortunately NettyAcceptor does not let us add extra child handlers, so we have to add our logger this way.
             if (trace) {
                 ctx.pipeline().addLast("logger", LoggingHandler(LogLevel.INFO))
             }
         }
 
-        private fun logHandshake(remoteAddress: SocketAddress) {
+        private fun logHandshake(ctx: ChannelHandlerContext, remoteAddress: SocketAddress) {
             val start = System.currentTimeMillis()
             handshakeFuture().addListener {
                 val duration = System.currentTimeMillis() - start
@@ -183,11 +191,24 @@ class NodeNettyAcceptorFactory : AcceptorFactory {
                     else -> when (it.cause()) {
                         is ClosedChannelException -> loggerWarn { "SSL handshake closed early after ${duration}ms with $peer" }
                         is SslHandshakeTimeoutException -> loggerWarn { "SSL handshake timed out after ${duration}ms with $peer" }
-                        else -> loggerWarn(it.cause()) {"SSL handshake failed after ${duration}ms with $peer" }
+                        else -> {
+                            loggerWarn(it.cause()) {"SSL handshake failed after ${duration}ms with $peer" }
+                            logIfFirstMessageRefused(ctx, it.cause(), peer)
+                        }
                     }
                 }
             }
         }
+        private fun logIfFirstMessageRefused(ctx: ChannelHandlerContext, cause: Throwable, peer: Any) {
+            if (requireHybridKeyExchange && ServerFirstMessageRefusal.seen(ctx.pipeline(), cause)) {
+                // Always logged, unlike the other handshake lines: this is the only place which says why the peer was kept out.
+                logger.error("TLS connection from $peer to ${ctx.channel().localAddress()} refused at its first message, while this " +
+                        "node requires the hybrid key exchange group ${ArtemisTcpTransport.HYBRID_KEY_EXCHANGE_GROUP} " +
+                        "('requireHybridKeyExchange'). The most likely cause is that the peer did not offer that group. A peer " +
+                        "offers it with TLS 1.3 on the OpenSSL engine ('useOpenSsl'). TLS error: ${cause.message}")
+            }
+        }
+
         private fun loggerInfo(msgFn: () -> String) {
             if (nettyLogHandshake && logger.isInfoEnabled) {
                 logger.info(msgFn())
