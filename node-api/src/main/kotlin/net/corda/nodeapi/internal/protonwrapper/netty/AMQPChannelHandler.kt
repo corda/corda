@@ -391,7 +391,7 @@ internal class AMQPChannelHandler(private val serverMode: Boolean,
     private fun logFailureWhileRequiringHybridKeyExchange(cause: Throwable, refusedFirstMessage: Boolean) {
         val requirement = "this end requires the hybrid key exchange group ${ArtemisTcpTransport.HYBRID_KEY_EXCHANGE_GROUP} " +
                 "('requireHybridKeyExchange')"
-        val howToOffer = "A peer offers that group with TLS 1.3 on the OpenSSL engine ('useOpenSsl')."
+        val howToOffer = "A peer offers that group with TLS 1.3, on the OpenSSL engine ('useOpenSsl') or on a JDK which has the group."
         when {
             refusedFirstMessage -> logErrorWithMDC("TLS connection from $remoteAddress refused at its first message, while " +
                     "$requirement. The most likely cause is that the peer did not offer that group. $howToOffer " +

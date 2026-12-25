@@ -205,7 +205,8 @@ class NodeNettyAcceptorFactory : AcceptorFactory {
                 logger.error("TLS connection from $peer to ${ctx.channel().localAddress()} refused at its first message, while this " +
                         "node requires the hybrid key exchange group ${ArtemisTcpTransport.HYBRID_KEY_EXCHANGE_GROUP} " +
                         "('requireHybridKeyExchange'). The most likely cause is that the peer did not offer that group. A peer " +
-                        "offers it with TLS 1.3 on the OpenSSL engine ('useOpenSsl'). TLS error: ${cause.message}")
+                        "offers it with TLS 1.3, on the OpenSSL engine ('useOpenSsl') or on a JDK which has the group. " +
+                        "TLS error: ${cause.message}")
             }
         }
 
