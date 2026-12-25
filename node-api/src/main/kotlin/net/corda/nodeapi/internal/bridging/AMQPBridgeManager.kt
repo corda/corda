@@ -21,6 +21,7 @@ import net.corda.nodeapi.internal.config.CertificateStore
 import net.corda.nodeapi.internal.protonwrapper.messages.MessageStatus
 import net.corda.nodeapi.internal.protonwrapper.netty.AMQPClient
 import net.corda.nodeapi.internal.protonwrapper.netty.AMQPConfiguration
+import net.corda.nodeapi.internal.protonwrapper.netty.ConnectionChange
 import net.corda.nodeapi.internal.protonwrapper.netty.ProxyConfig
 import net.corda.nodeapi.internal.protonwrapper.netty.RevocationConfig
 import net.corda.nodeapi.internal.protonwrapper.netty.sslDelegatedTaskExecutor
@@ -198,7 +199,7 @@ open class AMQPBridgeManager(keyStore: CertificateStore,
 
         fun start() {
             logInfoWithMDC("Create new AMQP bridge")
-            connectedSubscription = amqpClient.onConnection.subscribe { x -> onSocketConnected(x.connected) }
+            connectedSubscription = amqpClient.onConnection.subscribe { x -> onSocketConnected(x) }
             amqpClient.start()
         }
 
@@ -229,11 +230,13 @@ open class AMQPBridgeManager(keyStore: CertificateStore,
         }
 
         @Suppress("ComplexMethod")
-        private fun onSocketConnected(connected: Boolean) {
+        private fun onSocketConnected(change: ConnectionChange) {
+            val connected = change.connected
             if (connected) {
                 logInfoWithMDC("Bridge Connected")
 
-                bridgeMetricsService?.bridgeConnected(targets, allowedRemoteLegalNames)
+                bridgeMetricsService?.bridgeConnected(targets, allowedRemoteLegalNames, change.tlsVersion, change.tlsCipherSuite,
+                        change.tlsKeyExchangeGroup)
                 if (bridgeConnectionTTLSeconds > 0) {
                     // AMQP outbound connection will be restarted periodically with bridgeConnectionTTLSeconds interval
                     amqpRestartEvent = scheduledArtemisInExecutor(bridgeConnectionTTLSeconds.toLong(), TimeUnit.SECONDS,

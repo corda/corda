@@ -47,6 +47,7 @@ import net.corda.node.services.config.shouldStartLocalShell
 import net.corda.node.services.messaging.ArtemisMessagingServer
 import net.corda.node.services.messaging.MessagingService
 import net.corda.node.services.messaging.P2PMessagingClient
+import net.corda.node.services.messaging.P2PTlsMetrics
 import net.corda.node.services.rpc.ArtemisRpcBroker
 import net.corda.node.services.rpc.InternalRPCMessagingClient
 import net.corda.node.services.rpc.RPCServerConfiguration
@@ -352,6 +353,8 @@ open class Node(configuration: NodeConfiguration,
                 configuration.crlCheckSoftFail.toRevocationConfig(),
                 false,
                 artemisMessagingClientFactory,
+                // Says in the node's metrics which TLS version, cipher suite and key exchange group each bridge has connected with.
+                bridgeMetricsService = P2PTlsMetrics(services.monitoringService.metrics),
                 tlsVersions = configuration.p2pSslOptions.tlsVersions,
                 tlsKeyExchangeGroups = configuration.p2pSslOptions.tlsKeyExchangeGroups
         )
