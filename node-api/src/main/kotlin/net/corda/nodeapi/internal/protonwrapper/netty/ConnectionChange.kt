@@ -19,8 +19,23 @@ data class ConnectionChange(val remoteAddress: InetSocketAddress,
                             val tlsVersion: String? = null,
                             val tlsCipherSuite: String? = null,
                             val tlsKeyExchangeGroup: String? = null) {
+    /**
+     * The text of the event in log lines, for example in the status lines of the firewall. What the TLS engine does not report is
+     * given as the handshake log lines give it, [UNKNOWN_KEY_EXCHANGE_GROUP] for the named group, and never as "null".
+     */
     override fun toString(): String {
+        val tls = if (tlsVersion == null) {
+            // The connection ended before a handshake had completed, so there is no version, cipher suite or group to give.
+            "no TLS handshake completed"
+        } else {
+            "TLS version: $tlsVersion cipher suite: ${tlsCipherSuite ?: UNKNOWN_TLS_DETAIL} " +
+                    "named group: ${tlsKeyExchangeGroup ?: UNKNOWN_KEY_EXCHANGE_GROUP}"
+        }
         return "ConnectionChange remoteAddress: $remoteAddress connected state: $connected cert subject: ${remoteCert?.getSubjectX500Principal()} " +
-                "result: ${connectionResult} TLS version: $tlsVersion cipher suite: $tlsCipherSuite named group: $tlsKeyExchangeGroup"
+                "result: ${connectionResult} $tls"
+    }
+
+    private companion object {
+        const val UNKNOWN_TLS_DETAIL = "unknown"
     }
 }
