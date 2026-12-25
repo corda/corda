@@ -29,6 +29,7 @@ import net.corda.core.internal.Emoji
 import net.corda.core.internal.SerializedStateAndRef
 import net.corda.core.internal.SerializedTransactionState
 import net.corda.core.internal.TransactionDeserialisationException
+import net.corda.core.internal.TransactionSignatureChecks
 import net.corda.core.internal.createComponentGroups
 import net.corda.core.internal.deserialiseCommands
 import net.corda.core.internal.deserialiseComponentGroup
@@ -397,7 +398,7 @@ class WireTransaction(componentGroups: List<ComponentGroup>, val privacySalt: Pr
      */
     fun checkSignature(sig: TransactionSignature) {
         require(commands.any { it.signers.any { signer -> sig.by in signer.keys } }) { "Signature key doesn't match any command" }
-        sig.verify(id)
+        TransactionSignatureChecks.verify(id, sig)
     }
 
     /**

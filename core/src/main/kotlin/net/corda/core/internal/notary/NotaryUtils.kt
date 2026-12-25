@@ -10,6 +10,7 @@ import net.corda.core.flows.NotarisationResponse
 import net.corda.core.flows.NotaryError
 import net.corda.core.flows.StateConsumptionDetails
 import net.corda.core.identity.Party
+import net.corda.core.internal.TransactionSignatureChecks
 import net.corda.core.node.ServiceHub
 import net.corda.core.serialization.serialize
 import net.corda.core.utilities.toBase58String
@@ -43,7 +44,7 @@ fun NotarisationResponse.validateSignatures(txId: SecureHash, notary: Party) {
     require(notary.owningKey.isFulfilledBy(signingKeys)) {
         "Insufficient signatures to fulfill the notary signing requirement for ${notary.description()}"
     }
-    signatures.forEach { it.verify(txId) }
+    signatures.forEach { TransactionSignatureChecks.verify(txId, it) }
 }
 
 /** Creates a signature over the notarisation request using the legal identity key. */

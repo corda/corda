@@ -5,6 +5,7 @@ import net.corda.core.contracts.NamedByHash
 import net.corda.core.crypto.TransactionSignature
 import net.corda.core.crypto.isFulfilledBy
 import net.corda.core.crypto.keyrotation.crossprovider.getOriginalKey
+import net.corda.core.internal.TransactionSignatureChecks
 import net.corda.core.internal.mapToSet
 import net.corda.core.transactions.SignedTransaction.SignaturesMissingException
 import net.corda.core.utilities.toNonEmptySet
@@ -85,7 +86,7 @@ interface TransactionWithSignatures : NamedByHash {
     @Throws(InvalidKeyException::class, SignatureException::class)
     fun checkSignaturesAreValid() {
         for (sig in sigs) {
-            sig.verify(id)
+            TransactionSignatureChecks.verify(id, sig)
         }
     }
 
