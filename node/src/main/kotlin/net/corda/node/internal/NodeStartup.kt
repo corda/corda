@@ -31,6 +31,7 @@ import net.corda.node.defaultSerialFilter
 import net.corda.node.internal.Node.Companion.isInvalidJavaVersion
 import net.corda.node.internal.cordapp.MultipleCordappsForFlowException
 import net.corda.node.internal.shell.InteractiveShell
+import net.corda.node.internal.subcommands.CheckHybridKeyExchangeCli
 import net.corda.node.internal.subcommands.ClearNetworkCacheCli
 import net.corda.node.internal.subcommands.GenerateNodeInfoCli
 import net.corda.node.internal.subcommands.GenerateRpcSslCertsCli
@@ -98,6 +99,7 @@ open class NodeStartupCli : CordaCliWrapper("corda", "Runs a Corda Node") {
     private val validateConfigurationCli by lazy { ValidateConfigurationCli() }
     private val runMigrationScriptsCli by lazy { RunMigrationScriptsCli(startup) }
     private val synchroniseAppSchemasCli by lazy { SynchroniseSchemasCli(startup) }
+    private val checkHybridKeyExchangeCli by lazy { CheckHybridKeyExchangeCli() }
 
     override fun initLogging(): Boolean = this.initLogging(cmdLineOptions.baseDirectory)
 
@@ -107,7 +109,8 @@ open class NodeStartupCli : CordaCliWrapper("corda", "Runs a Corda Node") {
             initialRegistrationCli,
             validateConfigurationCli,
             runMigrationScriptsCli,
-            synchroniseAppSchemasCli)
+            synchroniseAppSchemasCli,
+            checkHybridKeyExchangeCli)
 
     override fun call(): Int {
         if (!validateBaseDirectory()) {
