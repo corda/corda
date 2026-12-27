@@ -186,7 +186,8 @@ data class NodeConfigurationImpl(
             networkServices = NetworkServicesConfig(compatibilityZoneURL, compatibilityZoneURL, inferred = true)
         }
         require(h2port == null || h2Settings == null) { "Cannot specify both 'h2port' and 'h2Settings' in configuration" }
-        if (tlsVersions != Defaults.tlsVersions) {
+        // The order of the versions means nothing, and a list which validation rejects limits nothing: the node does not start.
+        if (tlsVersions.toSet() != Defaults.tlsVersions.toSet() && ArtemisTcpTransport.validateTlsVersions(tlsVersions).isEmpty()) {
             logger.info("TLS connections of this node are limited to $tlsVersions by 'tlsVersions'. The default is ${Defaults.tlsVersions}.")
         }
     }
