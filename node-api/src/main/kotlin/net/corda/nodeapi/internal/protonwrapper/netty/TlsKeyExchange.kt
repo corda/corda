@@ -6,6 +6,7 @@ import io.netty.handler.ssl.SslContextBuilder
 import net.corda.nodeapi.internal.ArtemisTcpTransport
 import org.slf4j.LoggerFactory
 import java.lang.reflect.Method
+import java.security.cert.CertificateException
 import javax.net.ssl.SSLEngine
 
 private val log = LoggerFactory.getLogger("net.corda.nodeapi.internal.protonwrapper.netty.TlsKeyExchange")
@@ -69,6 +70,22 @@ private object TcNative {
         null
     }
 }
+
+/**
+ * Whether a failed TLS handshake is about a certificate: this end has rejected the certificate of the peer, or the peer has said
+ * with its alert that it rejects the certificate of this end. Such a failure says nothing about key exchange groups.
+ *
+ * The TLS engines give no more than a text for the alert of a peer. The alerts about certificates have "certificate" in their
+ * names, on the JDK engine ("bad_certificate") and on the OpenSSL engine ("SSLV3_ALERT_BAD_CERTIFICATE",
+ * "CERTIFICATE_VERIFY_FAILED"), with one exception, "unknown_ca".
+ */
+internal fun isCertificateFailure(cause: Throwable): Boolean {
+    if (generateSequence(cause) { it.cause }.take(MAX_CAUSES).any { it is CertificateException }) return true
+    val message = cause.message?.lowercase() ?: return false
+    return "certificate" in message || "unknown_ca" in message
+}
+
+private const val MAX_CAUSES = 10
 
 /** Whether a connection with these key exchange groups refuses every peer which does not offer the hybrid group. */
 fun List<String>.requireHybridKeyExchange(): Boolean = this == ArtemisTcpTransport.TLS_KEY_EXCHANGE_GROUPS_HYBRID_ONLY

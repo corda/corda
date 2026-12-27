@@ -387,16 +387,19 @@ internal class AMQPChannelHandler(private val serverMode: Boolean,
     /**
      * What the TLS engines report when a peer has no hybrid group says nothing about groups on the other side, and little on this
      * one. An operator who has set 'requireHybridKeyExchange' needs to see that it is this setting which keeps a peer out.
+     *
+     * A client whose handshake failed over a certificate gets no such line: there the setting is not what keeps the peer out.
      */
     private fun logFailureWhileRequiringHybridKeyExchange(cause: Throwable, refusedFirstMessage: Boolean) {
         val requirement = "this end requires the hybrid key exchange group ${ArtemisTcpTransport.HYBRID_KEY_EXCHANGE_GROUP} " +
                 "('requireHybridKeyExchange')"
         val howToOffer = "A peer offers that group with TLS 1.3, on the OpenSSL engine ('useOpenSsl') or on a JDK which has the group."
+        val failedAsClient = !serverMode && connectionResult == ConnectionResult.HANDSHAKE_FAILURE && !isCertificateFailure(cause)
         when {
             refusedFirstMessage -> logErrorWithMDC("TLS connection from $remoteAddress refused at its first message, while " +
                     "$requirement. The most likely cause is that the peer did not offer that group. $howToOffer " +
                     "TLS error: ${cause.message}")
-            !serverMode && connectionResult == ConnectionResult.HANDSHAKE_FAILURE -> logErrorWithMDC("TLS handshake with " +
+            failedAsClient -> logErrorWithMDC("TLS handshake with " +
                     "$remoteAddress failed, while $requirement. The most likely cause is that the peer does not offer that group. " +
                     "$howToOffer TLS error: ${cause.message}")
             !serverMode && cause is ClosedChannelException -> logWarnWithMDC("The peer $remoteAddress closed the connection during " +
