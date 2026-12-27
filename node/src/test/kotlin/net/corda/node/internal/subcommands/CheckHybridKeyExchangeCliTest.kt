@@ -53,6 +53,20 @@ class CheckHybridKeyExchangeCliTest {
     }
 
     @Test(timeout = 300_000)
+    fun `with a node configuration which has errors the default TLS versions are checked and the output says so`() {
+        val baseDirectory = temporaryFolder.root.toPath()
+        // No legal name, so this is not a node configuration, and the versions it sets are not used.
+        (baseDirectory / "node.conf").writeText("""
+            p2pAddress = "localhost:10002"
+            tlsVersions = ["TLSv1.2"]
+        """.trimIndent())
+        command(baseDirectory, result(offers = false)).runProgram()
+        assertThat(checkedTlsVersions).containsExactly(ArtemisTcpTransport.TLS_VERSIONS)
+        assertThat(printed.first()).startsWith("The node configuration ${baseDirectory / "node.conf"} has errors")
+        assertThat(printed).hasSize(2)
+    }
+
+    @Test(timeout = 300_000)
     fun `the TLS versions of the node configuration are checked`() {
         val baseDirectory = temporaryFolder.root.toPath()
         (baseDirectory / "node.conf").writeText("""

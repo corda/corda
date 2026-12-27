@@ -9,6 +9,7 @@ import net.corda.nodeapi.internal.ArtemisTcpTransport
 import net.corda.nodeapi.internal.protonwrapper.netty.JdkHybridGroupCheck
 import net.corda.nodeapi.internal.protonwrapper.netty.JdkHybridGroupCheckResult
 import picocli.CommandLine.Mixin
+import kotlin.io.path.exists
 
 /**
  * Runs the check which a node makes at start-up, see [JdkHybridGroupCheck], without starting the node: whether the TLS engine of
@@ -36,7 +37,13 @@ internal class CheckHybridKeyExchangeCli(
         val configured = configuredTlsVersions()
         val tlsVersions = configured ?: ArtemisTcpTransport.TLS_VERSIONS
         if (configured == null) {
-            say("No node configuration was read from ${cmdLineOptions.configFile}. The check is made for the default TLS versions $tlsVersions.")
+            val configFile = cmdLineOptions.configFile
+            if (configFile.exists()) {
+                say("The node configuration $configFile has errors, so the TLS versions of the node are not known. The check is made " +
+                        "for the default TLS versions $tlsVersions, which the node may not use.")
+            } else {
+                say("No node configuration was read from $configFile. The check is made for the default TLS versions $tlsVersions.")
+            }
         }
         val result = check(tlsVersions)
         result.logTo(logger)
@@ -51,7 +58,8 @@ internal class CheckHybridKeyExchangeCli(
 
     /**
      * The TLS versions of the node whose configuration the command line names, or `null` if there is no configuration which can be
-     * read. The command is also for a JDK which no node runs on yet, so a missing configuration is not an error.
+     * read. The command is also for a JDK which no node runs on yet, so a missing configuration is not an error. A configuration
+     * with errors is none either: the command says so, because its answer may then be for other versions than the node's.
      */
     private fun configuredTlsVersions(): List<String>? {
         val rawConfig = cmdLineOptions.rawConfiguration().optional ?: return null
