@@ -59,6 +59,7 @@ import net.corda.node.utilities.DefaultNamedCacheFactory
 import net.corda.node.utilities.DemoClock
 import net.corda.node.utilities.errorAndTerminate
 import net.corda.nodeapi.internal.ArtemisMessagingClient
+import net.corda.nodeapi.internal.JdkRequirements
 import net.corda.nodeapi.internal.ShutdownHook
 import net.corda.nodeapi.internal.addShutdownHook
 import net.corda.nodeapi.internal.bridging.BridgeControlListener
@@ -174,6 +175,17 @@ open class Node(configuration: NodeConfiguration,
                 return true
             }
             return false
+        }
+
+        /**
+         * Whether the JDK lacks something which this version of Corda requires of it beyond the Java version, see
+         * [JdkRequirements]. If it does, this says what is missing and returns true, and the node does not start.
+         *
+         * No requirement is switched on yet, so today this stops no node and asks the JDK nothing.
+         */
+        fun lacksRequiredJdkFeatures(unmet: List<String> = JdkRequirements.unmet()): Boolean {
+            // On the console, as the check of the Java version: logging is not set up yet.
+            return JdkRequirements.stopsStartUp(unmet) { println(it) }
         }
 
         private fun hasMinimumJavaVersion(): Boolean {

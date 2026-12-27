@@ -29,6 +29,7 @@ import net.corda.node.SharedNodeCmdLineOptions
 import net.corda.node.VersionInfo
 import net.corda.node.defaultSerialFilter
 import net.corda.node.internal.Node.Companion.isInvalidJavaVersion
+import net.corda.node.internal.Node.Companion.lacksRequiredJdkFeatures
 import net.corda.node.internal.cordapp.MultipleCordappsForFlowException
 import net.corda.node.internal.shell.InteractiveShell
 import net.corda.node.internal.subcommands.CheckHybridKeyExchangeCli
@@ -186,8 +187,8 @@ open class NodeStartup : NodeStartupLogging {
     fun initialiseAndRun(cmdLineOptions: SharedNodeCmdLineOptions, afterNodeInitialisation: RunAfterNodeInitialisation, requireCertificates: Boolean = false): Int {
         this.cmdLineOptions = cmdLineOptions
 
-        // Step 1. Check for supported Java version.
-        if (isInvalidJavaVersion()) return ExitCodes.FAILURE
+        // Step 1. Check for supported Java version, and for what Corda requires of the JDK beyond its version.
+        if (isInvalidJavaVersion() || lacksRequiredJdkFeatures()) return ExitCodes.FAILURE
 
         // Step 2. We do the single node check before we initialise logging so that in case of a double-node start it
         // doesn't mess with the running node's logs.
