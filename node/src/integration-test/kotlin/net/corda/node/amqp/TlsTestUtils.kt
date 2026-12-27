@@ -20,6 +20,7 @@ import net.corda.nodeapi.internal.protonwrapper.netty.AMQPClient
 import net.corda.nodeapi.internal.protonwrapper.netty.AMQPConfiguration
 import net.corda.nodeapi.internal.protonwrapper.netty.AMQPServer
 import net.corda.nodeapi.internal.protonwrapper.netty.ConnectionChange
+import net.corda.nodeapi.internal.protonwrapper.netty.JdkHybridGroupCheck
 import net.corda.nodeapi.internal.protonwrapper.netty.RevocationConfig
 import net.corda.nodeapi.internal.protonwrapper.netty.RevocationConfigImpl
 import net.corda.nodeapi.internal.protonwrapper.netty.negotiatedKeyExchangeGroup
@@ -50,6 +51,19 @@ internal val BORINGSSL_TLS_1_3_SUITES = CORDA_TLS_1_3_SUITES + "TLS_CHACHA20_POL
 internal const val CLASSICAL_KEY_EXCHANGE_GROUP = "X25519"
 
 internal const val HYBRID_KEY_EXCHANGE_GROUP = ArtemisTcpTransport.HYBRID_KEY_EXCHANGE_GROUP
+
+/**
+ * Whether the TLS engine of the JDK which runs the tests has the hybrid key exchange group. Java 17 gets the group with an update,
+ * and an end on the JDK engine takes no list of groups. So what such an end negotiates depends on the JDK, and a test with such an
+ * end has to hold on a JDK with the group and on one without.
+ */
+internal val jdkOffersHybridGroup: Boolean by lazy { JdkHybridGroupCheck.check().offersHybridGroup }
+
+/**
+ * The group of a connection between an end on the OpenSSL engine which offers the hybrid group and an end on the JDK engine, as
+ * the end on the OpenSSL engine reports it.
+ */
+internal val groupWithJdkEnd: String get() = if (jdkOffersHybridGroup) HYBRID_KEY_EXCHANGE_GROUP else CLASSICAL_KEY_EXCHANGE_GROUP
 
 /** What a peer offers which has the hybrid key exchange group: the default of this release on the OpenSSL engine. */
 internal val HYBRID_AND_CLASSICAL_GROUPS: List<String> = ArtemisTcpTransport.TLS_KEY_EXCHANGE_GROUPS

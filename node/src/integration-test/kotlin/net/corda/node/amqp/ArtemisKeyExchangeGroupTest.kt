@@ -21,6 +21,8 @@ import org.apache.activemq.artemis.api.core.QueueConfiguration
 import org.apache.activemq.artemis.api.core.RoutingType
 import org.apache.activemq.artemis.core.server.ActiveMQServer
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.Assume.assumeFalse
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -145,13 +147,13 @@ class ArtemisKeyExchangeGroupTest {
     }
 
     @Test(timeout = 300_000)
-    fun `peer on the JDK engine connects with a classical group`() {
+    fun `peer on the JDK engine connects with the hybrid group if its JDK has it, and with a classical group if not`() {
         val outcome = connect(peerOpenSsl = false)
 
         assertDelivered(outcome)
         assertThat(outcome.ownClientGroups).containsOnly(HYBRID_KEY_EXCHANGE_GROUP)
         assertThat(outcome.peerConnection?.tlsKeyExchangeGroup).isNull()
-        assertThat(outcome.peerGroupAtBroker).isEqualTo(CLASSICAL_KEY_EXCHANGE_GROUP)
+        assertThat(outcome.peerGroupAtBroker).isEqualTo(groupWithJdkEnd)
     }
 
     @Test(timeout = 300_000)
@@ -175,14 +177,14 @@ class ArtemisKeyExchangeGroupTest {
     }
 
     @Test(timeout = 300_000)
-    fun `node on the JDK engine is reached with a classical group`() {
+    fun `node on the JDK engine is reached with the hybrid group if its JDK has it, and with a classical group if not`() {
         val outcome = connect(nodeOpenSsl = false)
 
         assertDelivered(outcome)
         // The JDK engine cannot tell the group. The peer can: it is on the OpenSSL engine.
         assertThat(outcome.ownClientGroups).containsOnlyNulls()
         assertThat(outcome.peerGroupAtBroker).isNull()
-        assertThat(outcome.peerConnection?.tlsKeyExchangeGroup).isEqualTo(CLASSICAL_KEY_EXCHANGE_GROUP)
+        assertThat(outcome.peerConnection?.tlsKeyExchangeGroup).isEqualTo(groupWithJdkEnd)
     }
 
     @Test(timeout = 300_000)
@@ -203,8 +205,19 @@ class ArtemisKeyExchangeGroupTest {
     }
 
     @Test(timeout = 300_000)
-    fun `node which requires the hybrid group refuses a peer on the JDK engine`() {
+    fun `node which requires the hybrid group refuses a peer on the JDK engine of a JDK without that group`() {
+        assumeFalse("The JDK which runs the test has the hybrid group", jdkOffersHybridGroup)
         assertRefused(connect(nodeGroups = HYBRID_GROUP_ONLY, peerOpenSsl = false))
+    }
+
+    @Test(timeout = 300_000)
+    fun `node which requires the hybrid group serves a peer on the JDK engine of a JDK with that group`() {
+        assumeTrue("The JDK which runs the test does not have the hybrid group", jdkOffersHybridGroup)
+        val outcome = connect(nodeGroups = HYBRID_GROUP_ONLY, peerOpenSsl = false)
+
+        assertDelivered(outcome)
+        assertThat(outcome.ownClientGroups).containsOnly(HYBRID_KEY_EXCHANGE_GROUP)
+        assertThat(outcome.peerGroupAtBroker).isEqualTo(HYBRID_KEY_EXCHANGE_GROUP)
     }
 
     @Test(timeout = 300_000)

@@ -24,7 +24,6 @@ import java.nio.ByteBuffer
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import javax.net.ssl.KeyManagerFactory
-import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManagerFactory
 
 /**
@@ -54,15 +53,19 @@ class NettyOpenSslRefusalAlertTest {
         init(peer.trustStore.value.internal)
     }
 
-    /** The ClientHello of a JDK client, which does not have the hybrid group. */
+    /**
+     * The ClientHello of a client without the hybrid group. An OpenSSL engine writes it, because its list of groups can be set:
+     * whether a JDK engine has the group depends on the JDK which runs the test.
+     */
     private fun clientHello(): ByteArray {
-        val context = SSLContext.getInstance("TLS").apply {
-            init(keyManagerFactory(client).keyManagers, trustManagerFactory(client).trustManagers, null)
-        }
-        val engine = context.createSSLEngine("localhost", 0).apply {
-            useClientMode = true
-            enabledProtocols = ArtemisTcpTransport.TLS_VERSIONS.toTypedArray()
-        }
+        val context = SslContextBuilder.forClient()
+                .sslProvider(SslProvider.OPENSSL)
+                .keyManager(keyManagerFactory(client))
+                .trustManager(trustManagerFactory(client))
+                .protocols(ArtemisTcpTransport.TLS_VERSIONS)
+                .keyExchangeGroups(CLASSICAL_GROUPS_ONLY)
+                .build()
+        val engine = context.newEngine(UnpooledByteBufAllocator.DEFAULT, "localhost", 0)
         val hello = ByteBuffer.allocate(engine.session.packetBufferSize)
         engine.wrap(ByteBuffer.allocate(0), hello)
         hello.flip()

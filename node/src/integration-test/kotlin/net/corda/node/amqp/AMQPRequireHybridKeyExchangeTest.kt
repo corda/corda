@@ -11,6 +11,8 @@ import net.corda.testing.core.ALICE_NAME
 import net.corda.testing.core.BOB_NAME
 import net.corda.testing.driver.internal.incrementalPortAllocation
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.Assume.assumeFalse
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
@@ -18,6 +20,9 @@ import java.util.concurrent.CopyOnWriteArrayList
 /**
  * An [AMQPClient] or [AMQPServer] which requires the hybrid key exchange group, as the bridges and the P2P endpoint of a node with
  * `requireHybridKeyExchange` do: it lists that group and no other.
+ *
+ * A peer on the JDK engine offers the group only if its JDK has it, which Java 17 gets with an update. The tests with such a peer
+ * come in pairs, one for each kind of JDK, and the one which does not fit the JDK of the test run is skipped.
  *
  * A peer which does not offer the group must be refused, and must take the refusal for what it is. A client which is refused
  * records a handshake failure, makes one more attempt a second later and then pauses for five minutes, as it does when the server
@@ -65,8 +70,9 @@ class AMQPRequireHybridKeyExchangeTest {
     private fun assertConnectedWithHybridGroup(serverConfig: AMQPConfiguration, clientConfig: AMQPConfiguration) {
         val exchange = exchangeMessage(clientConfig, serverConfig, ALICE_NAME, portAllocation.nextPort())
         assertThat(exchange.clientEvents.first().connected).isTrue()
-        assertThat(exchange.clientEvents.first().tlsKeyExchangeGroup).isEqualTo(HYBRID_KEY_EXCHANGE_GROUP)
-        assertThat(exchange.serverEvents.first().tlsKeyExchangeGroup).isEqualTo(HYBRID_KEY_EXCHANGE_GROUP)
+        // Only an end on the OpenSSL engine can report the group.
+        assertThat(exchange.clientEvents.first().tlsKeyExchangeGroup).isEqualTo(if (clientConfig.useOpenSsl) HYBRID_KEY_EXCHANGE_GROUP else null)
+        assertThat(exchange.serverEvents.first().tlsKeyExchangeGroup).isEqualTo(if (serverConfig.useOpenSsl) HYBRID_KEY_EXCHANGE_GROUP else null)
         assertThat(exchange.messageStatus).isEqualTo(MessageStatus.Acknowledged)
     }
 
@@ -86,8 +92,15 @@ class AMQPRequireHybridKeyExchangeTest {
     }
 
     @Test(timeout = 300_000)
-    fun `server which requires the hybrid group refuses a client on the JDK engine`() {
+    fun `server which requires the hybrid group refuses a client on the JDK engine of a JDK without that group`() {
+        assumeFalse("The JDK which runs the test has the hybrid group", jdkOffersHybridGroup)
         assertRefused(server(openSsl = true, groups = HYBRID_GROUP_ONLY), client(openSsl = false, groups = HYBRID_AND_CLASSICAL_GROUPS))
+    }
+
+    @Test(timeout = 300_000)
+    fun `server which requires the hybrid group accepts a client on the JDK engine of a JDK with that group`() {
+        assumeTrue("The JDK which runs the test does not have the hybrid group", jdkOffersHybridGroup)
+        assertConnectedWithHybridGroup(server(openSsl = true, groups = HYBRID_GROUP_ONLY), client(openSsl = false, groups = HYBRID_AND_CLASSICAL_GROUPS))
     }
 
     @Test(timeout = 300_000)
@@ -102,8 +115,15 @@ class AMQPRequireHybridKeyExchangeTest {
     }
 
     @Test(timeout = 300_000)
-    fun `client which requires the hybrid group gives up on a server on the JDK engine`() {
+    fun `client which requires the hybrid group gives up on a server on the JDK engine of a JDK without that group`() {
+        assumeFalse("The JDK which runs the test has the hybrid group", jdkOffersHybridGroup)
         assertRefused(server(openSsl = false, groups = HYBRID_AND_CLASSICAL_GROUPS), client(openSsl = true, groups = HYBRID_GROUP_ONLY))
+    }
+
+    @Test(timeout = 300_000)
+    fun `client which requires the hybrid group connects to a server on the JDK engine of a JDK with that group`() {
+        assumeTrue("The JDK which runs the test does not have the hybrid group", jdkOffersHybridGroup)
+        assertConnectedWithHybridGroup(server(openSsl = false, groups = HYBRID_AND_CLASSICAL_GROUPS), client(openSsl = true, groups = HYBRID_GROUP_ONLY))
     }
 
     @Test(timeout = 300_000)

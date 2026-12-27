@@ -16,8 +16,9 @@ import org.junit.runners.Parameterized
  * events, for every pairing of the JDK and the OpenSSL engine. This is the connection between the bridge of one node and the P2P
  * endpoint of another.
  *
- * Two ends on the OpenSSL engine use the hybrid group. The JDK engine of Java 17 does not have that group, so a connection with a JDK
- * end uses a classical group, and only the end on the OpenSSL engine can report which: the JDK engine has no API for it.
+ * Two ends which offer the hybrid group use it, and any other pairing uses a classical group. An end on the OpenSSL engine offers
+ * what its list has. An end on the JDK engine takes no list: it offers the hybrid group if the JDK has it, which Java 17 gets with
+ * an update, so the tests hold for both. Only an end on the OpenSSL engine can report the group: the JDK engine has no API for it.
  */
 @RunWith(Parameterized::class)
 class AMQPKeyExchangeGroupTest(private val clientOpenSsl: Boolean, private val serverOpenSsl: Boolean) {
@@ -47,6 +48,17 @@ class AMQPKeyExchangeGroupTest(private val clientOpenSsl: Boolean, private val s
         return exchange
     }
 
+    private fun offersHybridGroup(openSsl: Boolean, groups: List<String>): Boolean {
+        return if (openSsl) HYBRID_KEY_EXCHANGE_GROUP in groups else jdkOffersHybridGroup
+    }
+
+    /** What a TLS 1.3 connection uses when the ends on the OpenSSL engine have these lists. */
+    private fun expectedGroup(clientGroups: List<String> = HYBRID_AND_CLASSICAL_GROUPS,
+                              serverGroups: List<String> = HYBRID_AND_CLASSICAL_GROUPS): String {
+        val bothOffer = offersHybridGroup(clientOpenSsl, clientGroups) && offersHybridGroup(serverOpenSsl, serverGroups)
+        return if (bothOffer) HYBRID_KEY_EXCHANGE_GROUP else CLASSICAL_KEY_EXCHANGE_GROUP
+    }
+
     /** Each end on the OpenSSL engine reports [group], and each end on the JDK engine reports nothing. */
     private fun assertGroup(exchange: AmqpExchange, group: String) {
         assertThat(exchange.clientEvents.first().tlsKeyExchangeGroup).isEqualTo(if (clientOpenSsl) group else null)
@@ -54,21 +66,23 @@ class AMQPKeyExchangeGroupTest(private val clientOpenSsl: Boolean, private val s
     }
 
     @Test(timeout = 300_000)
-    fun `two ends on the OpenSSL engine use the hybrid group, any other pairing a classical group`() {
+    fun `two ends which offer the hybrid group use it, any other pairing a classical group`() {
         val exchange = exchange()
 
         assertThat(exchange.clientEvents.first().tlsVersion).isEqualTo(TLS_1_3)
-        assertGroup(exchange, if (clientOpenSsl && serverOpenSsl) HYBRID_KEY_EXCHANGE_GROUP else CLASSICAL_KEY_EXCHANGE_GROUP)
+        assertGroup(exchange, expectedGroup())
     }
 
     @Test(timeout = 300_000)
-    fun `client without the hybrid group connects with a classical group`() {
-        assertGroup(exchange(clientGroups = CLASSICAL_GROUPS_ONLY), CLASSICAL_KEY_EXCHANGE_GROUP)
+    fun `client on the OpenSSL engine whose list has no hybrid group connects with a classical group`() {
+        // A client on the JDK engine takes no list: for it this is the first test again.
+        assertGroup(exchange(clientGroups = CLASSICAL_GROUPS_ONLY), expectedGroup(clientGroups = CLASSICAL_GROUPS_ONLY))
     }
 
     @Test(timeout = 300_000)
-    fun `server without the hybrid group is reached with a classical group`() {
-        assertGroup(exchange(serverGroups = CLASSICAL_GROUPS_ONLY), CLASSICAL_KEY_EXCHANGE_GROUP)
+    fun `server on the OpenSSL engine whose list has no hybrid group is reached with a classical group`() {
+        // A server on the JDK engine takes no list: for it this is the first test again.
+        assertGroup(exchange(serverGroups = CLASSICAL_GROUPS_ONLY), expectedGroup(serverGroups = CLASSICAL_GROUPS_ONLY))
     }
 
     @Test(timeout = 300_000)
