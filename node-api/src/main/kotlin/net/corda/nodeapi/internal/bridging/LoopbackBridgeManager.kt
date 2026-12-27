@@ -110,6 +110,7 @@ class LoopbackBridgeManager(keyStore: CertificateStore,
             artemis.exclusive {
                 logInfoWithMDC("Bridge Connected")
                 bridgeMetricsService?.bridgeConnected(targets, legalNames)
+                bridgeMetricsService?.bridgeConnectionChanged(this@LoopbackBridge, legalNames, BridgeTlsDetails.LOCAL)
                 val sessionFactory = started!!.sessionFactory
                 this@LoopbackBridge.consumerSession = sessionFactory.createSession(NODE_P2P_USER, NODE_P2P_USER, false, true, true, false, DEFAULT_ACK_BATCH_SIZE)
                 this@LoopbackBridge.producerSession = sessionFactory.createSession(NODE_P2P_USER, NODE_P2P_USER, false, true, true, false, DEFAULT_ACK_BATCH_SIZE)
@@ -127,6 +128,7 @@ class LoopbackBridgeManager(keyStore: CertificateStore,
             logInfoWithMDC("Stopping AMQP bridge")
             artemis.exclusive {
                 bridgeMetricsService?.bridgeDisconnected(targets, legalNames)
+                bridgeMetricsService?.bridgeConnectionChanged(this@LoopbackBridge, legalNames, null)
                 consumer?.apply { if (!isClosed) close() }
                 consumer = null
                 producer?.apply { if (!isClosed) close() }

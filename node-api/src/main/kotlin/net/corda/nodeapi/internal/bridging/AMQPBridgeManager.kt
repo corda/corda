@@ -197,6 +197,9 @@ open class AMQPBridgeManager(keyStore: CertificateStore,
             }, delay, unit)
         }
 
+        @Volatile
+        private var stopped = false
+
         fun start() {
             logInfoWithMDC("Create new AMQP bridge")
             connectedSubscription = amqpClient.onConnection.subscribe { x -> onSocketConnected(x) }
@@ -223,10 +226,25 @@ open class AMQPBridgeManager(keyStore: CertificateStore,
                 ArtemisState.STOPPING
             }
             bridgeMetricsService?.bridgeDisconnected(targets, allowedRemoteLegalNames)
+            stopped = true
+            reportConnection(null)
             connectedSubscription?.unsubscribe()
             connectedSubscription = null
             // Do this last because we already scheduled the Artemis stop, so it's okay to unsubscribe onConnected first.
             amqpClient.stop()
+        }
+
+        /**
+         * Tells the metrics service what the connection of this bridge is. A connection event can still be on its way when the
+         * bridge is stopped. It must not leave a connection behind, so a stopped bridge reports none, and looks again after it
+         * has reported.
+         */
+        private fun reportConnection(tls: BridgeTlsDetails?) {
+            val metricsService = bridgeMetricsService ?: return
+            metricsService.bridgeConnectionChanged(this, allowedRemoteLegalNames, if (stopped) null else tls)
+            if (stopped && tls != null) {
+                metricsService.bridgeConnectionChanged(this, allowedRemoteLegalNames, null)
+            }
         }
 
         @Suppress("ComplexMethod")
@@ -237,6 +255,7 @@ open class AMQPBridgeManager(keyStore: CertificateStore,
 
                 bridgeMetricsService?.bridgeConnected(targets, allowedRemoteLegalNames, change.tlsVersion, change.tlsCipherSuite,
                         change.tlsKeyExchangeGroup)
+                reportConnection(BridgeTlsDetails(change.tlsVersion, change.tlsCipherSuite, change.tlsKeyExchangeGroup))
                 if (bridgeConnectionTTLSeconds > 0) {
                     // AMQP outbound connection will be restarted periodically with bridgeConnectionTTLSeconds interval
                     amqpRestartEvent = scheduledArtemisInExecutor(bridgeConnectionTTLSeconds.toLong(), TimeUnit.SECONDS,
@@ -277,6 +296,7 @@ open class AMQPBridgeManager(keyStore: CertificateStore,
                 }
             } else {
                 logInfoWithMDC("Bridge Disconnected")
+                reportConnection(null)
                 amqpRestartEvent?.cancel(false)
                 if (artemisState != ArtemisState.AMQP_STARTING && artemisState != ArtemisState.STOPPED) {
                     bridgeMetricsService?.bridgeDisconnected(targets, allowedRemoteLegalNames)
