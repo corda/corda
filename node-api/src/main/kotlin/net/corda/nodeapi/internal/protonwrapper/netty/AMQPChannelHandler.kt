@@ -229,8 +229,9 @@ internal class AMQPChannelHandler(private val serverMode: Boolean,
     }
 
     override fun channelRead(ctx: ChannelHandlerContext, msg: Any) {
-        completePendingOpen(ctx)
         try {
+            // Inside the try block: a listener of the connection event can throw, and the buffer must be released all the same.
+            completePendingOpen(ctx)
             if (msg is ByteBuf) {
                 eventProcessor!!.transportProcessInput(msg)
             }
