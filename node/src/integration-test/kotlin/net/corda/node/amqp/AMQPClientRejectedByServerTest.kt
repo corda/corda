@@ -26,12 +26,12 @@ import java.util.concurrent.CopyOnWriteArrayList
  *
  * The server rejects the client because it checks revocation in hard-fail mode and the certificates of the test name no CRL.
  *
- * How long the client waits depends on the alert the server sends, in the same way for both TLS versions:
- * - A JDK server sends a certificate alert. Every client records a handshake failure, makes one more attempt a second later and
- * then pauses for five minutes.
- * - An OpenSSL server sends `internal_error` when the revocation check fails. An OpenSSL client records a handshake failure for
- * it as well. A JDK client takes this alert for a problem of the server which may pass, as it always has: it records no handshake
- * failure and tries again after one, two, four seconds and so on.
+ * The server sends a certificate alert. Every client records a handshake failure for it, makes one more attempt a second later
+ * and then pauses for five minutes, in the same way for both TLS versions and both engines.
+ *
+ * With Netty 4.1.139 an OpenSSL server sent `internal_error` when the revocation check failed. A JDK client takes that alert for a
+ * problem of the server which may pass: it recorded no handshake failure and tried again after one, two, four seconds and so on.
+ * With Netty 4.1.142 the OpenSSL server sends `bad_certificate`.
  */
 @RunWith(Parameterized::class)
 class AMQPClientRejectedByServerTest(private val clientOpenSsl: Boolean,
@@ -53,14 +53,13 @@ class AMQPClientRejectedByServerTest(private val clientOpenSsl: Boolean,
             }
         }
 
-        // After a handshake failure the third attempt would follow five minutes after the second. Without one it follows two
+        // After a handshake failure the third attempt follows five minutes after the second. Without one it would follow two
         // seconds after the second, and the fourth four seconds after the third. A client which believed it had been connected
         // would make an attempt every second.
         private val OBSERVATION_AFTER_SECOND_ATTEMPT: Duration = Duration.ofSeconds(6)
     }
 
     private val portAllocation = incrementalPortAllocation()
-    private val rejectionIsHandshakeFailure = clientOpenSsl || !serverOpenSsl
 
     @Test(timeout = 300_000)
     fun `client which the server rejects never reports a connection and backs off`() {
@@ -84,14 +83,8 @@ class AMQPClientRejectedByServerTest(private val clientOpenSsl: Boolean,
         }
 
         assertThat(clientEvents.filter { it.connected }).describedAs("connections reported by the client").isEmpty()
-        if (rejectionIsHandshakeFailure) {
-            assertThat(clientEvents.map { it.connectionResult }).containsOnly(ConnectionResult.HANDSHAKE_FAILURE)
-            assertThat(clientEvents).describedAs("attempts of the client").hasSize(2)
-        } else {
-            assertThat(clientEvents.map { it.connectionResult }).containsOnly(ConnectionResult.NO_ERROR)
-            // Attempts at about 0, 1, 3 and 7 seconds; one a second would be seven or more.
-            assertThat(clientEvents.size).describedAs("attempts of the client").isBetween(2, 4)
-        }
+        assertThat(clientEvents.map { it.connectionResult }).containsOnly(ConnectionResult.HANDSHAKE_FAILURE)
+        assertThat(clientEvents).describedAs("attempts of the client").hasSize(2)
         // The server never had a connection either.
         assertThat(serverEvents.filter { it.connected }).describedAs("connections reported by the server").isEmpty()
         if (expectedTlsVersion == TLS_1_3) {
