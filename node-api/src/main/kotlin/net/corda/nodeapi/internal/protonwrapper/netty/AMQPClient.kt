@@ -254,7 +254,8 @@ class AMQPClient(private val targets: List<NetworkHostAndPort>,
                         trustManagerFactory,
                         ch.alloc(),
                         parent.nettyThreading.sslDelegatedTaskExecutor,
-                        conf.tlsVersions
+                        conf.tlsVersions,
+                        conf.tlsKeyExchangeGroups
                 )
             } else {
                 createClientSslHandler(
@@ -278,6 +279,7 @@ class AMQPClient(private val targets: List<NetworkHostAndPort>,
                     conf.password,
                     conf.trace,
                     false,
+                    conf.useOpenSsl && conf.tlsKeyExchangeGroups.requireHybridKeyExchange(),
                     onOpen = { _, change -> onChannelOpen(change) },
                     onClose = { _, change -> onChannelClose(change, target) },
                     onReceive = parent._onReceive::onNext

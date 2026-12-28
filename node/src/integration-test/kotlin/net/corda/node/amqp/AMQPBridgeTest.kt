@@ -1,19 +1,25 @@
 package net.corda.node.amqp
 
+import com.codahale.metrics.Gauge
+import com.codahale.metrics.MetricRegistry
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.whenever
 import net.corda.core.crypto.toStringShort
 import net.corda.core.toFuture
 import net.corda.core.utilities.loggerFor
+import net.corda.core.utilities.seconds
 import net.corda.node.services.config.NodeConfiguration
 import net.corda.node.services.config.configureWithDevSSLCertificate
 import net.corda.node.services.messaging.ArtemisMessagingServer
+import net.corda.node.services.messaging.P2PTlsMetrics
 import net.corda.nodeapi.internal.ArtemisMessagingClient
 import net.corda.nodeapi.internal.ArtemisMessagingComponent.Companion.P2PMessagingHeaders
 import net.corda.nodeapi.internal.bridging.AMQPBridgeManager
 import net.corda.nodeapi.internal.bridging.BridgeManager
+import net.corda.nodeapi.internal.bridging.BridgeMetricsService
 import net.corda.nodeapi.internal.protonwrapper.netty.AMQPConfiguration
 import net.corda.nodeapi.internal.protonwrapper.netty.AMQPServer
+import net.corda.testing.common.internal.eventually
 import net.corda.testing.core.ALICE_NAME
 import net.corda.testing.core.BOB_NAME
 import net.corda.testing.core.MAX_MESSAGE_SIZE
@@ -200,8 +206,13 @@ class AMQPBridgeTest {
 
     private fun assertBridgeConnectsWith(expectedTlsVersion: String, bridgeTlsVersions: List<String>) {
         val sourceQueueName = "internal.peers." + bob.publicKey.toStringShort()
-        val (artemisServer, artemisClient, bridge) = createArtemis(sourceQueueName, tlsVersions = bridgeTlsVersions)
+        val metricRegistry = MetricRegistry()
+        val (artemisServer, artemisClient, bridge) = createArtemis(sourceQueueName, tlsVersions = bridgeTlsVersions,
+                bridgeMetricsService = P2PTlsMetrics(metricRegistry))
+        fun gauge(name: String) = (metricRegistry.metrics[P2PTlsMetrics.metricName(bob.name, name)] as Gauge<*>?)?.value
         try {
+            // The bridge exists and has nobody to connect to yet.
+            assertEquals(P2PTlsMetrics.NOT_CONNECTED, gauge(P2PTlsMetrics.TLS_VERSION))
             // The server allows both versions, so the version of the connection is the choice of the bridge.
             createAMQPServer().use {
                 val connectedFuture = it.onConnection.toFuture()
@@ -209,6 +220,11 @@ class AMQPBridgeTest {
                 val connectedResult = connectedFuture.get()
                 assertEquals(true, connectedResult.connected)
                 assertEquals(expectedTlsVersion, connectedResult.tlsVersion)
+                // The metrics of the node say the same of the bridge, once the bridge has heard of its connection.
+                eventually(10.seconds) { assertEquals(expectedTlsVersion, gauge(P2PTlsMetrics.TLS_VERSION)) }
+                assertEquals(connectedResult.tlsCipherSuite, gauge(P2PTlsMetrics.TLS_CIPHER_SUITE))
+                // The JDK TLS engine cannot report the key exchange group.
+                assertEquals(P2PTlsMetrics.UNKNOWN, gauge(P2PTlsMetrics.TLS_KEY_EXCHANGE_GROUP))
             }
         } finally {
             bridge.stop()
@@ -219,7 +235,8 @@ class AMQPBridgeTest {
 
     private fun createArtemis(sourceQueueName: String?,
                               crlCheckSoftFail: Boolean = true,
-                              tlsVersions: List<String> = TLS_1_3_AND_1_2): Triple<ArtemisMessagingServer, ArtemisMessagingClient, BridgeManager> {
+                              tlsVersions: List<String> = TLS_1_3_AND_1_2,
+                              bridgeMetricsService: BridgeMetricsService? = null): Triple<ArtemisMessagingServer, ArtemisMessagingClient, BridgeManager> {
         val baseDir = temporaryFolder.root.toPath() / "artemis"
         val certificatesDirectory = baseDir / "certificates"
         val p2pSslConfiguration = CertificateStoreStubs.P2P.withCertificatesDirectory(certificatesDirectory)
@@ -247,7 +264,8 @@ class AMQPBridgeTest {
                 null,
                 MAX_MESSAGE_SIZE,
                 artemisConfig.crlCheckSoftFail.toRevocationConfig(),
-                false, { ArtemisMessagingClient(artemisConfig.p2pSslOptions, artemisAddress, MAX_MESSAGE_SIZE) }, trace = false,
+                false, { ArtemisMessagingClient(artemisConfig.p2pSslOptions, artemisAddress, MAX_MESSAGE_SIZE) },
+                bridgeMetricsService = bridgeMetricsService, trace = false,
                 sslHandshakeTimeout = null,
                 bridgeConnectionTTLSeconds = 0,
                 tlsVersions = tlsVersions)

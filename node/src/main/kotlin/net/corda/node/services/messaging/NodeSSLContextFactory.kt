@@ -3,8 +3,11 @@ package net.corda.node.services.messaging
 import io.netty.handler.ssl.SslContext
 import io.netty.handler.ssl.SslContextBuilder
 import io.netty.handler.ssl.SslProvider
+import net.corda.core.utilities.contextLogger
+import net.corda.nodeapi.internal.ArtemisTcpTransport.Companion.KEY_EXCHANGE_GROUPS_NAME
 import net.corda.nodeapi.internal.ArtemisTcpTransport.Companion.TRUST_MANAGER_FACTORY_NAME
 import net.corda.nodeapi.internal.protonwrapper.netty.createAndInitSslContext
+import net.corda.nodeapi.internal.protonwrapper.netty.keyExchangeGroups
 import org.apache.activemq.artemis.core.remoting.impl.ssl.DefaultOpenSSLContextFactory
 import org.apache.activemq.artemis.core.remoting.impl.ssl.DefaultSSLContextFactory
 import org.apache.activemq.artemis.core.remoting.impl.ssl.SSLSupport
@@ -37,17 +40,57 @@ class NodeSSLContextFactory : DefaultSSLContextFactory() {
 
 
 class NodeOpenSSLContextFactory : DefaultOpenSSLContextFactory() {
+    private companion object {
+        private val log = contextLogger()
+    }
+
     override fun getServerSslContext(config: SSLContextConfig, additionalOpts: Map<String, Any>): SslContext {
         val trustManagerFactory = additionalOpts[TRUST_MANAGER_FACTORY_NAME] as TrustManagerFactory?
         return if (trustManagerFactory != null) {
-            SslContextBuilder
+            val builder = SslContextBuilder
                     .forServer(loadKeyManagerFactory(config))
                     .sslProvider(SslProvider.OPENSSL)
                     .trustManager(trustManagerFactory)
-                    .build()
+            additionalOpts.keyExchangeGroups()?.let { builder.keyExchangeGroups(it) }
+            builder.build()
         } else {
             super.getServerSslContext(config, additionalOpts)
         }
+    }
+
+    /**
+     * Artemis builds the context of a connector without any way to give it a Netty option, and the list of key exchange groups is
+     * one. A connector which has a list therefore gets its context here, built as Artemis builds it for what Corda's connectors
+     * configure: a key store and a trust store. A connector which is configured with anything else Artemis offers for the context
+     * (a trust manager plugin, trust-all, revocation settings, a key alias) is left to Artemis, with Netty's default groups. Since
+     * Netty 4.1.142 these are the hybrid group and the classical groups after it, so such a connector does not require the hybrid
+     * group even when its list does.
+     */
+    override fun getClientSslContext(config: SSLContextConfig, additionalOpts: Map<String, Any>): SslContext {
+        val keyExchangeGroups = additionalOpts.keyExchangeGroups() ?: return super.getClientSslContext(config, additionalOpts)
+        if (config.hasSettingsOnlyArtemisHandles()) {
+            log.warn("The key exchange groups $keyExchangeGroups are not applied to a connector whose TLS settings need Artemis to " +
+                    "build the TLS context. It offers the default groups of Netty.")
+            return super.getClientSslContext(config, additionalOpts)
+        }
+        val trustManagerFactory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+        trustManagerFactory.init(loadKeystore(config.truststoreProvider, config.truststoreType, config.truststorePath, config.truststorePassword))
+        return SslContextBuilder
+                .forClient()
+                .sslProvider(SslProvider.OPENSSL)
+                .trustManager(trustManagerFactory)
+                .keyManager(loadKeyManagerFactory(config))
+                .keyExchangeGroups(keyExchangeGroups)
+                .build()
+    }
+
+    private fun SSLContextConfig.hasSettingsOnlyArtemisHandles(): Boolean {
+        val settings = listOf(trustManagerFactoryPlugin, crlPath, crcOptions, ocspResponderURL, keystoreAlias)
+        return settings.any { it != null } || isTrustAll || truststorePath.isNullOrEmpty()
+    }
+
+    private fun Map<String, Any>.keyExchangeGroups(): List<String>? {
+        return (this[KEY_EXCHANGE_GROUPS_NAME] as String?)?.split(",")?.map(String::trim)?.filter(String::isNotEmpty)?.takeIf { it.isNotEmpty() }
     }
 
     override fun getPriority(): Int {

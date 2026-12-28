@@ -85,5 +85,12 @@ interface AMQPConfiguration {
      */
     val tlsVersions: List<String>
         get() = ArtemisTcpTransport.TLS_VERSIONS
+
+    /**
+     * The key exchange groups which the AMQP client or server offers and accepts, in order of preference. Only the OpenSSL engine
+     * takes the list, see [ArtemisTcpTransport.TLS_KEY_EXCHANGE_GROUPS]: it has no effect unless [useOpenSsl] is set.
+     */
+    val tlsKeyExchangeGroups: List<String>
+        get() = ArtemisTcpTransport.TLS_KEY_EXCHANGE_GROUPS
 }
 

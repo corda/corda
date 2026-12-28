@@ -47,6 +47,7 @@ import net.corda.node.services.config.shouldStartLocalShell
 import net.corda.node.services.messaging.ArtemisMessagingServer
 import net.corda.node.services.messaging.MessagingService
 import net.corda.node.services.messaging.P2PMessagingClient
+import net.corda.node.services.messaging.P2PTlsMetrics
 import net.corda.node.services.rpc.ArtemisRpcBroker
 import net.corda.node.services.rpc.InternalRPCMessagingClient
 import net.corda.node.services.rpc.RPCServerConfiguration
@@ -58,12 +59,14 @@ import net.corda.node.utilities.DefaultNamedCacheFactory
 import net.corda.node.utilities.DemoClock
 import net.corda.node.utilities.errorAndTerminate
 import net.corda.nodeapi.internal.ArtemisMessagingClient
+import net.corda.nodeapi.internal.JdkRequirements
 import net.corda.nodeapi.internal.ShutdownHook
 import net.corda.nodeapi.internal.addShutdownHook
 import net.corda.nodeapi.internal.bridging.BridgeControlListener
 import net.corda.nodeapi.internal.config.User
 import net.corda.nodeapi.internal.crypto.X509Utilities
 import net.corda.nodeapi.internal.persistence.CouldNotCreateDataSourceException
+import net.corda.nodeapi.internal.protonwrapper.netty.JdkHybridGroupCheck
 import net.corda.nodeapi.internal.protonwrapper.netty.toRevocationConfig
 import net.corda.nodeapi.internal.rpc.client.AMQPClientSerializationScheme
 import net.corda.nodeapi.internal.serialization.amqp.AMQPServerSerializationScheme
@@ -174,6 +177,17 @@ open class Node(configuration: NodeConfiguration,
             return false
         }
 
+        /**
+         * Whether the JDK lacks something which this version of Corda requires of it beyond the Java version, see
+         * [JdkRequirements]. If it does, this says what is missing and returns true, and the node does not start.
+         *
+         * No requirement is switched on yet, so today this stops no node and asks the JDK nothing.
+         */
+        fun lacksRequiredJdkFeatures(unmet: List<String> = JdkRequirements.unmet()): Boolean {
+            // On the console, as the check of the Java version: logging is not set up yet.
+            return JdkRequirements.stopsStartUp(unmet) { println(it) }
+        }
+
         private fun hasMinimumJavaVersion(): Boolean {
             return SystemUtils.isJavaVersionAtLeast(JavaVersion.JAVA_17)
         }
@@ -249,6 +263,9 @@ open class Node(configuration: NodeConfiguration,
                                                      { "Currently nodes must have a primary address and optionally one serviced address" }
 
         network as P2PMessagingClient
+
+        // Says in the log whether the JDK offers the hybrid group. Nothing depends on the answer.
+        JdkHybridGroupCheck.logResult(log, configuration.p2pSslOptions.tlsVersions)
 
         if (System.getProperty("io.netty.allocator.numHeapArenas").isNullOrBlank()) {
             // Netty arenas are approx 16MB each when max'd out.  Set arenas based on memory, not core count, unless memory is abundant.
@@ -348,7 +365,10 @@ open class Node(configuration: NodeConfiguration,
                 configuration.crlCheckSoftFail.toRevocationConfig(),
                 false,
                 artemisMessagingClientFactory,
-                tlsVersions = configuration.p2pSslOptions.tlsVersions
+                // Says in the node's metrics which TLS version, cipher suite and key exchange group each bridge has connected with.
+                bridgeMetricsService = P2PTlsMetrics(services.monitoringService.metrics),
+                tlsVersions = configuration.p2pSslOptions.tlsVersions,
+                tlsKeyExchangeGroups = configuration.p2pSslOptions.tlsKeyExchangeGroups
         )
     }
 

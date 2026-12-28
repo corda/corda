@@ -3,6 +3,7 @@ package net.corda.client.rpc
 import io.netty.util.concurrent.DefaultThreadFactory
 import net.corda.client.rpc.internal.RPCClient
 import net.corda.client.rpc.internal.ReconnectingCordaRPCOps
+import net.corda.client.rpc.internal.RpcHybridGroupCheck
 import net.corda.client.rpc.internal.SerializationEnvironmentHelper
 import net.corda.nodeapi.internal.rpc.client.AMQPClientSerializationScheme
 import net.corda.client.rpc.reconnect.CouldNotStartFlowException
@@ -585,6 +586,9 @@ class CordaRPCClient private constructor(
 
     init {
         SerializationEnvironmentHelper.ensureEffectiveSerializationEnvSet(classLoader, customSerializers)
+        if (sslConfiguration != null) {
+            RpcHybridGroupCheck.logOnce()
+        }
     }
 
     private fun getRpcClient(): RPCClient<CordaRPCOps> {

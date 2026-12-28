@@ -21,6 +21,7 @@ import net.corda.nodeapi.internal.config.CertificateStore
 import net.corda.nodeapi.internal.protonwrapper.messages.MessageStatus
 import net.corda.nodeapi.internal.protonwrapper.netty.AMQPClient
 import net.corda.nodeapi.internal.protonwrapper.netty.AMQPConfiguration
+import net.corda.nodeapi.internal.protonwrapper.netty.ConnectionChange
 import net.corda.nodeapi.internal.protonwrapper.netty.ProxyConfig
 import net.corda.nodeapi.internal.protonwrapper.netty.RevocationConfig
 import net.corda.nodeapi.internal.protonwrapper.netty.sslDelegatedTaskExecutor
@@ -61,7 +62,8 @@ open class AMQPBridgeManager(keyStore: CertificateStore,
                              trace: Boolean,
                              sslHandshakeTimeout: Duration?,
                              private val bridgeConnectionTTLSeconds: Int,
-                             tlsVersions: List<String> = ArtemisTcpTransport.TLS_VERSIONS) : BridgeManager {
+                             tlsVersions: List<String> = ArtemisTcpTransport.TLS_VERSIONS,
+                             tlsKeyExchangeGroups: List<String> = ArtemisTcpTransport.TLS_KEY_EXCHANGE_GROUPS) : BridgeManager {
 
     private val lock = ReentrantLock()
     private val queueNamesToBridgesMap = mutableMapOf<String, MutableList<AMQPBridge>>()
@@ -76,13 +78,15 @@ open class AMQPBridgeManager(keyStore: CertificateStore,
                                         override val sourceX500Name: String? = null,
                                         override val trace: Boolean,
                                         private val _sslHandshakeTimeout: Duration?,
-                                        override val tlsVersions: List<String>) : AMQPConfiguration {
+                                        override val tlsVersions: List<String>,
+                                        override val tlsKeyExchangeGroups: List<String>) : AMQPConfiguration {
         override val sslHandshakeTimeout: Duration
             get() = _sslHandshakeTimeout ?: super.sslHandshakeTimeout
     }
 
     private val amqpConfig: AMQPConfiguration = AMQPConfigurationImpl(keyStore, trustStore, proxyConfig, maxMessageSize, revocationConfig,
-            useOpenSSL, enableSNI, trace = trace, _sslHandshakeTimeout = sslHandshakeTimeout, tlsVersions = tlsVersions)
+            useOpenSSL, enableSNI, trace = trace, _sslHandshakeTimeout = sslHandshakeTimeout, tlsVersions = tlsVersions,
+            tlsKeyExchangeGroups = tlsKeyExchangeGroups)
     private var sharedEventLoopGroup: EventLoopGroup? = null
     private var sslDelegatedTaskExecutor: ExecutorService? = null
     private var artemis: ArtemisSessionProvider? = null
@@ -193,9 +197,12 @@ open class AMQPBridgeManager(keyStore: CertificateStore,
             }, delay, unit)
         }
 
+        @Volatile
+        private var stopped = false
+
         fun start() {
             logInfoWithMDC("Create new AMQP bridge")
-            connectedSubscription = amqpClient.onConnection.subscribe { x -> onSocketConnected(x.connected) }
+            connectedSubscription = amqpClient.onConnection.subscribe { x -> onSocketConnected(x) }
             amqpClient.start()
         }
 
@@ -219,18 +226,36 @@ open class AMQPBridgeManager(keyStore: CertificateStore,
                 ArtemisState.STOPPING
             }
             bridgeMetricsService?.bridgeDisconnected(targets, allowedRemoteLegalNames)
+            stopped = true
+            reportConnection(null)
             connectedSubscription?.unsubscribe()
             connectedSubscription = null
             // Do this last because we already scheduled the Artemis stop, so it's okay to unsubscribe onConnected first.
             amqpClient.stop()
         }
 
+        /**
+         * Tells the metrics service what the connection of this bridge is. A connection event can still be on its way when the
+         * bridge is stopped. It must not leave a connection behind, so a stopped bridge reports none, and looks again after it
+         * has reported.
+         */
+        private fun reportConnection(tls: BridgeTlsDetails?) {
+            val metricsService = bridgeMetricsService ?: return
+            metricsService.bridgeConnectionChanged(this, allowedRemoteLegalNames, if (stopped) null else tls)
+            if (stopped && tls != null) {
+                metricsService.bridgeConnectionChanged(this, allowedRemoteLegalNames, null)
+            }
+        }
+
         @Suppress("ComplexMethod")
-        private fun onSocketConnected(connected: Boolean) {
+        private fun onSocketConnected(change: ConnectionChange) {
+            val connected = change.connected
             if (connected) {
                 logInfoWithMDC("Bridge Connected")
 
-                bridgeMetricsService?.bridgeConnected(targets, allowedRemoteLegalNames)
+                bridgeMetricsService?.bridgeConnected(targets, allowedRemoteLegalNames, change.tlsVersion, change.tlsCipherSuite,
+                        change.tlsKeyExchangeGroup)
+                reportConnection(BridgeTlsDetails(change.tlsVersion, change.tlsCipherSuite, change.tlsKeyExchangeGroup))
                 if (bridgeConnectionTTLSeconds > 0) {
                     // AMQP outbound connection will be restarted periodically with bridgeConnectionTTLSeconds interval
                     amqpRestartEvent = scheduledArtemisInExecutor(bridgeConnectionTTLSeconds.toLong(), TimeUnit.SECONDS,
@@ -271,6 +296,7 @@ open class AMQPBridgeManager(keyStore: CertificateStore,
                 }
             } else {
                 logInfoWithMDC("Bridge Disconnected")
+                reportConnection(null)
                 amqpRestartEvent?.cancel(false)
                 if (artemisState != ArtemisState.AMQP_STARTING && artemisState != ArtemisState.STOPPED) {
                     bridgeMetricsService?.bridgeDisconnected(targets, allowedRemoteLegalNames)
@@ -486,7 +512,7 @@ open class AMQPBridgeManager(keyStore: CertificateStore,
             }
             val newAMQPConfig = with(amqpConfig) { AMQPConfigurationImpl(keyStore, trustStore, proxyConfig, maxMessageSize,
                                                    revocationConfig, useOpenSsl, enableSNI, sourceX500Name, trace, sslHandshakeTimeout,
-                                                   tlsVersions) }
+                                                   tlsVersions, tlsKeyExchangeGroups) }
             val newBridge = AMQPBridge(sourceX500Name, queueName, targets, legalNames, newAMQPConfig)
             bridges += newBridge
             bridgeMetricsService?.bridgeCreated(targets, legalNames)

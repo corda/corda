@@ -41,7 +41,8 @@ class BridgeControlListener(private val keyStore: CertificateStore,
                             trace: Boolean = false,
                             sslHandshakeTimeout: Duration? = null,
                             bridgeConnectionTTLSeconds: Int = 0,
-                            tlsVersions: List<String> = ArtemisTcpTransport.TLS_VERSIONS) : AutoCloseable {
+                            tlsVersions: List<String> = ArtemisTcpTransport.TLS_VERSIONS,
+                            tlsKeyExchangeGroups: List<String> = ArtemisTcpTransport.TLS_KEY_EXCHANGE_GROUPS) : AutoCloseable {
     private val bridgeId: String = UUID.randomUUID().toString()
     private var bridgeControlQueue = "$BRIDGE_CONTROL.$bridgeId"
     private var bridgeNotifyQueue = "$BRIDGE_NOTIFY.$bridgeId"
@@ -49,11 +50,11 @@ class BridgeControlListener(private val keyStore: CertificateStore,
     private val bridgeManager = if (enableSNI) {
         LoopbackBridgeManager(keyStore, trustStore, useOpenSSL, proxyConfig, maxMessageSize, revocationConfig, enableSNI,
                               artemisMessageClientFactory, bridgeMetricsService, this::validateReceiveTopic, trace, sslHandshakeTimeout,
-                              bridgeConnectionTTLSeconds, tlsVersions)
+                              bridgeConnectionTTLSeconds, tlsVersions, tlsKeyExchangeGroups)
     } else {
         AMQPBridgeManager(keyStore, trustStore, useOpenSSL, proxyConfig, maxMessageSize, revocationConfig, enableSNI,
                           artemisMessageClientFactory, bridgeMetricsService, trace, sslHandshakeTimeout, bridgeConnectionTTLSeconds,
-                          tlsVersions)
+                          tlsVersions, tlsKeyExchangeGroups)
     }
     private var artemis: ArtemisSessionProvider? = null
     private var controlConsumer: ClientConsumer? = null

@@ -59,6 +59,7 @@ internal class AMQPChannelHandler(private val serverMode: Boolean,
                                   private val password: String?,
                                   private val trace: Boolean,
                                   private val suppressLogs: Boolean,
+                                  private val requireHybridKeyExchange: Boolean,
                                   private val onOpen: (SocketChannel, ConnectionChange) -> Unit,
                                   private val onClose: (SocketChannel, ConnectionChange) -> Unit,
                                   private val onReceive: (ReceivedMessage) -> Unit) : ChannelDuplexHandler() {
@@ -76,6 +77,7 @@ internal class AMQPChannelHandler(private val serverMode: Boolean,
     private var requestedServerName: String? = null
     private var tlsVersion: String? = null
     private var tlsCipherSuite: String? = null
+    private var tlsKeyExchangeGroup: String? = null
     // Client only: the event to pass to onOpen once the server has answered. Only touched from the channel's event loop.
     private var pendingOpen: ConnectionChange? = null
     private var pendingOpenTimeout: ScheduledFuture<*>? = null
@@ -152,7 +154,8 @@ internal class AMQPChannelHandler(private val serverMode: Boolean,
             clearPendingOpen()
         }
         if (!suppressClose) {
-            onClose(ch as SocketChannel, ConnectionChange(remoteAddress, remoteCert, false, connectionResult, tlsVersion, tlsCipherSuite))
+            onClose(ch as SocketChannel, ConnectionChange(remoteAddress, remoteCert, false, connectionResult, tlsVersion, tlsCipherSuite,
+                    tlsKeyExchangeGroup))
         }
         eventProcessor?.close()
         ctx.fireChannelInactive()
@@ -285,6 +288,7 @@ internal class AMQPChannelHandler(private val serverMode: Boolean,
         val sslSession = sslHandler.engine().session
         tlsVersion = sslSession.protocol
         tlsCipherSuite = sslSession.cipherSuite
+        tlsKeyExchangeGroup = sslHandler.engine().negotiatedKeyExchangeGroup()
         // Depending on what matching method is used, getting the local certificate is done by selecting the
         // appropriate keyManagerFactory
         val keyManagerFactory = requestedServerName?.let {
@@ -321,11 +325,12 @@ internal class AMQPChannelHandler(private val serverMode: Boolean,
 
         logInfoWithMDC {
             "Handshake completed with subject: $remoteX500Name, requested server name: ${sslHandler.getRequestedServerName()}, " +
-                    "protocol: $tlsVersion, cipher suite: $tlsCipherSuite."
+                    "protocol: $tlsVersion, cipher suite: $tlsCipherSuite, " +
+                    "named group: ${tlsKeyExchangeGroup ?: UNKNOWN_KEY_EXCHANGE_GROUP}."
         }
         createAMQPEngine(ctx)
         val change = ConnectionChange(remoteAddress, remoteCert, connected = true, connectionResult = ConnectionResult.NO_ERROR,
-                tlsVersion = tlsVersion, tlsCipherSuite = tlsCipherSuite)
+                tlsVersion = tlsVersion, tlsCipherSuite = tlsCipherSuite, tlsKeyExchangeGroup = tlsKeyExchangeGroup)
         if (serverMode || tlsVersion == ArtemisTcpTransport.TLS_1_2) {
             onOpen(ctx.channel() as SocketChannel, change)
         } else {
@@ -372,7 +377,34 @@ internal class AMQPChannelHandler(private val serverMode: Boolean,
         } else {
             logWarnWithMDC("Handshake failure: ${cause.message}")
         }
+        if (requireHybridKeyExchange) {
+            val refusedFirstMessage = serverMode && ServerFirstMessageRefusal.seen(ctx.pipeline(), cause)
+            logFailureWhileRequiringHybridKeyExchange(cause, refusedFirstMessage)
+        }
         ctx.close()
+    }
+
+    /**
+     * What the TLS engines report when a peer has no hybrid group says nothing about groups on the other side, and little on this
+     * one. An operator who has set 'requireHybridKeyExchange' needs to see that it is this setting which keeps a peer out.
+     *
+     * A client whose handshake failed over a certificate gets no such line: there the setting is not what keeps the peer out.
+     */
+    private fun logFailureWhileRequiringHybridKeyExchange(cause: Throwable, refusedFirstMessage: Boolean) {
+        val requirement = "this end requires the hybrid key exchange group ${ArtemisTcpTransport.HYBRID_KEY_EXCHANGE_GROUP} " +
+                "('requireHybridKeyExchange')"
+        val howToOffer = "A peer offers that group with TLS 1.3, on the OpenSSL engine ('useOpenSsl') or on a JDK which has the group."
+        val failedAsClient = !serverMode && connectionResult == ConnectionResult.HANDSHAKE_FAILURE && !isCertificateFailure(cause)
+        when {
+            refusedFirstMessage -> logErrorWithMDC("TLS connection from $remoteAddress refused at its first message, while " +
+                    "$requirement. The most likely cause is that the peer did not offer that group. $howToOffer " +
+                    "TLS error: ${cause.message}")
+            failedAsClient -> logErrorWithMDC("TLS handshake with " +
+                    "$remoteAddress failed, while $requirement. The most likely cause is that the peer does not offer that group. " +
+                    "$howToOffer TLS error: ${cause.message}")
+            !serverMode && cause is ClosedChannelException -> logWarnWithMDC("The peer $remoteAddress closed the connection during " +
+                    "the TLS handshake, while $requirement. If this repeats, the peer may not offer that group. $howToOffer")
+        }
     }
 
     /**

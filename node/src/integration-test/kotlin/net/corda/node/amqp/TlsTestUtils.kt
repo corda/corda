@@ -20,8 +20,10 @@ import net.corda.nodeapi.internal.protonwrapper.netty.AMQPClient
 import net.corda.nodeapi.internal.protonwrapper.netty.AMQPConfiguration
 import net.corda.nodeapi.internal.protonwrapper.netty.AMQPServer
 import net.corda.nodeapi.internal.protonwrapper.netty.ConnectionChange
+import net.corda.nodeapi.internal.protonwrapper.netty.JdkHybridGroupCheck
 import net.corda.nodeapi.internal.protonwrapper.netty.RevocationConfig
 import net.corda.nodeapi.internal.protonwrapper.netty.RevocationConfigImpl
+import net.corda.nodeapi.internal.protonwrapper.netty.negotiatedKeyExchangeGroup
 import net.corda.testing.core.MAX_MESSAGE_SIZE
 import org.apache.activemq.artemis.core.remoting.impl.netty.NettyConnection
 import org.apache.activemq.artemis.core.server.ActiveMQServer
@@ -45,6 +47,36 @@ internal val CORDA_TLS_1_3_SUITES = listOf("TLS_AES_256_GCM_SHA384", "TLS_AES_12
 /** BoringSSL does not let the caller choose TLS 1.3 suites, so two BoringSSL peers may use any of the three it has. */
 internal val BORINGSSL_TLS_1_3_SUITES = CORDA_TLS_1_3_SUITES + "TLS_CHACHA20_POLY1305_SHA256"
 
+/** The name BoringSSL gives the group which two peers agree on when one of them does not have the hybrid group. */
+internal const val CLASSICAL_KEY_EXCHANGE_GROUP = "X25519"
+
+internal const val HYBRID_KEY_EXCHANGE_GROUP = ArtemisTcpTransport.HYBRID_KEY_EXCHANGE_GROUP
+
+/**
+ * Whether the TLS engine of the JDK which runs the tests has the hybrid key exchange group. Java 17 gets the group with an update,
+ * and an end on the JDK engine takes no list of groups. So what such an end negotiates depends on the JDK, and a test with such an
+ * end has to hold on a JDK with the group and on one without.
+ */
+internal val jdkOffersHybridGroup: Boolean by lazy { JdkHybridGroupCheck.check().offersHybridGroup }
+
+/**
+ * The group of a connection between an end on the OpenSSL engine which offers the hybrid group and an end on the JDK engine, as
+ * the end on the OpenSSL engine reports it.
+ */
+internal val groupWithJdkEnd: String get() = if (jdkOffersHybridGroup) HYBRID_KEY_EXCHANGE_GROUP else CLASSICAL_KEY_EXCHANGE_GROUP
+
+/** What a peer offers which has the hybrid key exchange group: the default of this release on the OpenSSL engine. */
+internal val HYBRID_AND_CLASSICAL_GROUPS: List<String> = ArtemisTcpTransport.TLS_KEY_EXCHANGE_GROUPS
+
+/** What a peer offers which requires the hybrid key exchange group. */
+internal val HYBRID_GROUP_ONLY: List<String> = listOf(ArtemisTcpTransport.HYBRID_KEY_EXCHANGE_GROUP)
+
+/**
+ * What Netty up to 4.1.141 offers on the OpenSSL engine when it is told nothing, which is what a release without the hybrid group
+ * offers.
+ */
+internal val CLASSICAL_GROUPS_ONLY: List<String> = ArtemisTcpTransport.TLS_KEY_EXCHANGE_GROUPS - ArtemisTcpTransport.HYBRID_KEY_EXCHANGE_GROUP
+
 internal fun engineName(openSsl: Boolean): String = if (openSsl) "OpenSSL" else "JDK"
 
 /** The identity of one end of a TLS connection: a TLS key and certificate under the dev root, and a trust store with the dev root. */
@@ -67,7 +99,8 @@ internal fun amqpConfiguration(peer: TlsPeer,
                                versions: List<String>,
                                client: Boolean = false,
                                revocationMode: RevocationConfig.Mode = RevocationConfig.Mode.SOFT_FAIL,
-                               handshakeTimeout: Duration? = null): AMQPConfiguration {
+                               handshakeTimeout: Duration? = null,
+                               keyExchangeGroups: List<String> = ArtemisTcpTransport.TLS_KEY_EXCHANGE_GROUPS): AMQPConfiguration {
     return object : AMQPConfiguration {
         override val keyStore = peer.keyStore
         override val trustStore = peer.trustStore
@@ -76,16 +109,20 @@ internal fun amqpConfiguration(peer: TlsPeer,
         override val useOpenSsl: Boolean = openSsl
         override val sourceX500Name: String? = if (client) peer.name.toString() else null
         override val tlsVersions: List<String> = versions
+        override val tlsKeyExchangeGroups: List<String> = keyExchangeGroups
         override val sslHandshakeTimeout: Duration get() = handshakeTimeout ?: super.sslHandshakeTimeout
     }
 }
 
 /** The same key store and trust store, used with another TLS engine or other TLS versions. */
-internal fun MutualSslConfiguration.withTlsSettings(openSsl: Boolean = this.useOpenSsl, versions: List<String> = this.tlsVersions): MutualSslConfiguration {
+internal fun MutualSslConfiguration.withTlsSettings(openSsl: Boolean = this.useOpenSsl,
+                                                    versions: List<String> = this.tlsVersions,
+                                                    keyExchangeGroups: List<String> = this.tlsKeyExchangeGroups): MutualSslConfiguration {
     val original = this
     return object : MutualSslConfiguration by original {
         override val useOpenSsl: Boolean = openSsl
         override val tlsVersions: List<String> = versions
+        override val tlsKeyExchangeGroups: List<String> = keyExchangeGroups
     }
 }
 
@@ -132,13 +169,14 @@ internal fun waitUntil(timeout: Duration, condition: () -> Boolean): Boolean {
 }
 
 /** What the TLS session of one connection of a broker negotiated. */
-internal data class TlsSessionInfo(val localPort: Int, val tlsVersion: String?, val cipherSuite: String?)
+internal data class TlsSessionInfo(val localPort: Int, val tlsVersion: String?, val cipherSuite: String?, val keyExchangeGroup: String? = null)
 
 /** The negotiated TLS version and cipher suite of every connection the broker holds at the moment. */
 internal fun ActiveMQServer.tlsSessions(): List<TlsSessionInfo> {
     return remotingService.connections.mapNotNull { connection ->
         val channel = (connection.transportConnection as? NettyConnection)?.nettyChannel ?: return@mapNotNull null
-        val session = channel.pipeline().get(SslHandler::class.java)?.engine()?.session
-        TlsSessionInfo((channel.localAddress() as InetSocketAddress).port, session?.protocol, session?.cipherSuite)
+        val engine = channel.pipeline().get(SslHandler::class.java)?.engine()
+        val session = engine?.session
+        TlsSessionInfo((channel.localAddress() as InetSocketAddress).port, session?.protocol, session?.cipherSuite, engine?.negotiatedKeyExchangeGroup())
     }
 }

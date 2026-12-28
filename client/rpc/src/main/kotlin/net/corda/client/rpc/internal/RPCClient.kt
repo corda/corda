@@ -1,5 +1,6 @@
 package net.corda.client.rpc.internal
 
+import net.corda.client.rpc.CordaRPCClient
 import net.corda.client.rpc.CordaRPCClientConfiguration
 import net.corda.client.rpc.RPCConnection
 import net.corda.client.rpc.UnrecoverableRPCException
@@ -16,15 +17,18 @@ import net.corda.core.serialization.SerializationDefaults
 import net.corda.core.serialization.internal.nodeSerializationEnv
 import net.corda.core.utilities.NetworkHostAndPort
 import net.corda.core.utilities.contextLogger
+import net.corda.core.utilities.loggerFor
 import net.corda.nodeapi.internal.ArtemisTcpTransport.Companion.rpcConnectorTcpTransport
 import net.corda.nodeapi.internal.ArtemisTcpTransport.Companion.rpcInternalClientTcpTransport
 import net.corda.nodeapi.internal.RoundRobinConnectionPolicy
 import net.corda.nodeapi.internal.config.SslConfiguration
+import net.corda.nodeapi.internal.protonwrapper.netty.JdkHybridGroupCheck
 import org.apache.activemq.artemis.api.core.TransportConfiguration
 import org.apache.activemq.artemis.api.core.client.ActiveMQClient
 import org.apache.activemq.artemis.core.remoting.impl.netty.TransportConstants
 import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * [RPCClient] is meant to run outside of Corda Node JVM and provide connectivity to a node using RPC protocol.
@@ -210,5 +214,25 @@ class RPCClient<I : RPCOps>(
      */
     fun removeConnectionListener(listener: RPCConnectionListener<I>) : Boolean {
         return listeners.remove(listener)
+    }
+}
+
+/**
+ * Says in the log of an RPC client application whether the TLS engine of its JDK offers the hybrid key exchange group, once for the
+ * JVM. An RPC connection over TLS always uses that engine, and the application is a JVM of its own, which the check of the node
+ * says nothing about.
+ */
+internal object RpcHybridGroupCheck {
+    private val log = loggerFor<CordaRPCClient>()
+    private val logged = AtomicBoolean()
+
+    /**
+     * @param logged Whether the answer was logged before.
+     * @param logResult Makes the check and logs its answer. Tests replace both.
+     */
+    fun logOnce(logged: AtomicBoolean = this.logged, logResult: () -> Unit = { JdkHybridGroupCheck.logResult(log) }) {
+        if (logged.compareAndSet(false, true)) {
+            logResult()
+        }
     }
 }

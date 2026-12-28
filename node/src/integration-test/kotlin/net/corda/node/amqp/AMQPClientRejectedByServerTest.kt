@@ -68,6 +68,9 @@ class AMQPClientRejectedByServerTest(private val clientOpenSsl: Boolean,
         val serverEvents = CopyOnWriteArrayList<ConnectionChange>()
         val serverConfig = amqpConfiguration(tlsPeer(ALICE_NAME), serverOpenSsl, tlsVersions, revocationMode = RevocationConfig.Mode.HARD_FAIL)
         val clientConfig = amqpConfiguration(tlsPeer(BOB_NAME), clientOpenSsl, tlsVersions, client = true)
+        // What the client reported while it ran. Closing the client can cut an attempt short in the middle of its handshake, and
+        // the event of such an attempt says nothing about a rejection.
+        var attempts = emptyList<ConnectionChange>()
         AMQPServer("localhost", port, serverConfig).use { amqpServer ->
             amqpServer.start()
             amqpServer.onConnection.subscribe { serverEvents += it }
@@ -79,17 +82,18 @@ class AMQPClientRejectedByServerTest(private val clientOpenSsl: Boolean,
                         .isTrue()
                 Thread.sleep(OBSERVATION_AFTER_SECOND_ATTEMPT.toMillis())
                 assertThat(amqpClient.connected).isFalse()
+                attempts = clientEvents.toList()
             }
         }
 
         assertThat(clientEvents.filter { it.connected }).describedAs("connections reported by the client").isEmpty()
-        assertThat(clientEvents.map { it.connectionResult }).containsOnly(ConnectionResult.HANDSHAKE_FAILURE)
-        assertThat(clientEvents).describedAs("attempts of the client").hasSize(2)
+        assertThat(attempts.map { it.connectionResult }).containsOnly(ConnectionResult.HANDSHAKE_FAILURE)
+        assertThat(attempts).describedAs("attempts of the client").hasSize(2)
         // The server never had a connection either.
         assertThat(serverEvents.filter { it.connected }).describedAs("connections reported by the server").isEmpty()
         if (expectedTlsVersion == TLS_1_3) {
             // The client did complete a TLS 1.3 handshake, which is what makes the rejection arrive after it.
-            assertThat(clientEvents.map { it.tlsVersion }).containsOnly(TLS_1_3)
+            assertThat(attempts.map { it.tlsVersion }).containsOnly(TLS_1_3)
         }
     }
 }
