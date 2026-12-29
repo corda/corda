@@ -11,3 +11,11 @@ dependencies {
     }
     testImplementation "org.assertj:assertj-core:$assertj_version"
 }
+
+configurations.all {
+    resolutionStrategy {
+        // SNYK-JAVA-ORGYAML-2806360 / CVE-2022-25857 and related issues, fixed in snakeyaml@2.0
+        // snakeyaml@1.26 is a transitive dependency of detekt-api@1.11.0, which is only used at build time.
+        force "org.yaml:snakeyaml:2.5"
+    }
+}
