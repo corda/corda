@@ -594,16 +594,6 @@ allprojects {
                         details.useVersion asm_version
                     }
 
-                    // SNYK-JAVA-COMSUNXMLFASTINFOSET-24222389 / CVE-2026-148633
-                    // vulnerability in com.sun.xml.fastinfoset:FastInfoset@1.2.15, fixed in FastInfoset@2.1.2
-                    // FastInfoset@1.2.15 is a transitive dependency via org.hibernate:hibernate-core@5.6.15.Final > org.glassfish.jaxb:jaxb-runtime@2.3.1
-                    // FastInfoset 2.x keeps the com.sun.xml.fastinfoset packages, and every class and member jaxb-runtime 2.3.1 uses is still there.
-                    // force-upgrade to FastInfoset@2.1.2
-                    // Review when Hibernate is upgraded
-                    if (details.requested.group == 'com.sun.xml.fastinfoset' && details.requested.name == 'FastInfoset') {
-                        details.useVersion fast_infoset_version
-                    }
-
                     // SNYK-JAVA-ORGAPACHECOMMONS-10734078 / CVE-2025-48924
                     // vulnerability in org.apache.commons:commons-lang3@3.9, fixed in commons-lang3@3.18.0
                     // commons-lang3@3.9 is a transitive dependency via net.corda:corda-core@4.11 (the legacy411 and legacy412 test CorDapps)
