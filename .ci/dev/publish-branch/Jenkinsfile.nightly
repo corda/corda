@@ -73,6 +73,47 @@ pipeline {
                 )
             }
         }
+
+        stage('Publish to Artifactory (software2)') {
+            steps {
+                rtServer (
+                        id: 'R3-Artifactory-2',
+                        url: 'https://software2.r3.com/artifactory',
+                        credentialsId: 'artifactory-credentials-2'
+                )
+                rtGradleDeployer (
+                        id: 'deployer-2',
+                        serverId: 'R3-Artifactory-2',
+                        repo: 'corda-dev',
+                )
+                script {
+                    try {
+                        // Point the build (publishing and dependency resolution) at software2, which has the same
+                        // repo structure. constants.properties escapes the colon, so match on the host only.
+                        sh 'sed -i "s#//software\\.r3\\.com/artifactory#//software2.r3.com/artifactory#" constants.properties build.gradle settings.gradle'
+                        withCredentials([
+                                usernamePassword(credentialsId: 'artifactory-credentials-2',
+                                                 usernameVariable: 'CORDA_ARTIFACTORY_USERNAME',
+                                                 passwordVariable: 'CORDA_ARTIFACTORY_PASSWORD')]) {
+                            rtGradleRun (
+                                    usesPlugin: true,
+                                    useWrapper: true,
+                                    switches: "--no-daemon -s",
+                                    tasks: 'artifactoryPublish',
+                                    deployerId: 'deployer-2',
+                                    buildName: env.ARTIFACTORY_BUILD_NAME
+                            )
+                        }
+                    } finally {
+                        sh 'git checkout -- constants.properties build.gradle settings.gradle'
+                    }
+                }
+                rtPublishBuildInfo (
+                        serverId: 'R3-Artifactory-2',
+                        buildName: env.ARTIFACTORY_BUILD_NAME
+                )
+            }
+        }
     }
 
 
