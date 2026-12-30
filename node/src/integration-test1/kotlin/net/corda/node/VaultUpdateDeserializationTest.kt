@@ -9,11 +9,14 @@ import net.corda.core.internal.deleteRecursively
 import net.corda.core.messaging.startFlow
 import net.corda.core.messaging.vaultQueryBy
 import net.corda.core.utilities.getOrThrow
+import net.corda.core.utilities.millis
+import net.corda.core.utilities.minutes
 import net.corda.core.utilities.seconds
 import net.corda.flows.incompatible.version1.AttachmentIssueFlow
 import net.corda.testing.core.ALICE_NAME
 import net.corda.testing.core.BOB_NAME
 import net.corda.testing.core.DUMMY_NOTARY_NAME
+import net.corda.testing.common.internal.eventually
 import net.corda.testing.core.singleIdentity
 import net.corda.testing.driver.DriverParameters
 import net.corda.testing.driver.NodeHandle
@@ -39,6 +42,10 @@ class VaultUpdateDeserializationTest {
         // -force contract verify failure: -Dnet.corda.contracts.incompatible.AttachmentContract.fail.verify=true
         // -force contract state init failure: -Dnet.corda.contracts.incompatible.AttachmentContract.fail.state=true
         val contractVersion1 = cordappWithPackages("net.corda.contracts.incompatible.version1")
+
+        // How long to wait for a flow that is expected to complete. The first flows of a run can take more than 30 seconds on
+        // a slow database, and every test has 300 seconds in total.
+        private val flowTimeout = 2.minutes
 
         fun driverParameters(cordapps: List<TestCordapp>): DriverParameters {
             return DriverParameters(
@@ -73,10 +80,10 @@ class VaultUpdateDeserializationTest {
             val (inputStream, hash) = InputStreamAndHash.createInMemoryTestZip(1024, 0)
             alice.rpc.uploadAttachment(inputStream)
 
-            val stx = alice.rpc.startFlow(::AttachmentIssueFlow, hash, defaultNotaryIdentity).returnValue.getOrThrow(30.seconds)
+            val stx = alice.rpc.startFlow(::AttachmentIssueFlow, hash, defaultNotaryIdentity).returnValue.getOrThrow(flowTimeout)
             val spendableState = stx.coreTransaction.outRef<AttachmentContractV1.State>(0)
 
-            alice.rpc.startFlow(::AttachmentFlowV1, bob.nodeInfo.singleIdentity(), defaultNotaryIdentity, hash, spendableState).returnValue.getOrThrow(30.seconds)
+            alice.rpc.startFlow(::AttachmentFlowV1, bob.nodeInfo.singleIdentity(), defaultNotaryIdentity, hash, spendableState).returnValue.getOrThrow(flowTimeout)
 
             assertEquals(0, bob.rpc.vaultQueryBy<AttachmentContractV1.State>().states.size)
             assertEquals(1, alice.rpc.vaultQueryBy<AttachmentContractV1.State>().states.size)
@@ -122,11 +129,11 @@ class VaultUpdateDeserializationTest {
             val (inputStream, hash) = InputStreamAndHash.createInMemoryTestZip(1024, 0)
             alice.rpc.uploadAttachment(inputStream)
 
-            val stx = alice.rpc.startFlow(::AttachmentIssueFlow, hash, defaultNotaryIdentity).returnValue.getOrThrow(30.seconds)
+            val stx = alice.rpc.startFlow(::AttachmentIssueFlow, hash, defaultNotaryIdentity).returnValue.getOrThrow(flowTimeout)
             val spendableState = stx.coreTransaction.outRef<AttachmentContractV1.State>(0)
 
             // Flow completes successfully (deserialisation error on Receiver node is ignored)
-            alice.rpc.startFlow(::AttachmentFlowV1, bob.nodeInfo.singleIdentity(), defaultNotaryIdentity, hash, spendableState).returnValue.getOrThrow(30.seconds)
+            alice.rpc.startFlow(::AttachmentFlowV1, bob.nodeInfo.singleIdentity(), defaultNotaryIdentity, hash, spendableState).returnValue.getOrThrow(flowTimeout)
 
             // sender node correctly updated
             @Suppress("DEPRECATION")
@@ -134,8 +141,11 @@ class VaultUpdateDeserializationTest {
             assertEquals(1, alice.rpc.vaultQueryBy<AttachmentContractV1.State>().states.size)
 
             // receiver node has transaction but vault not updated!
-            @Suppress("DEPRECATION")
-            assertEquals(2, bob.rpc.internalVerifiedTransactionsSnapshot().size)
+            // The receiver records the transaction after the sender's flow has returned, so wait for it.
+            eventually(duration = flowTimeout, waitBetween = 500.millis) {
+                @Suppress("DEPRECATION")
+                assertEquals(2, bob.rpc.internalVerifiedTransactionsSnapshot().size)
+            }
             assertEquals(0, bob.rpc.vaultQueryBy<AttachmentContractV1.State>().states.size)
         }
     }
@@ -206,7 +216,7 @@ class VaultUpdateDeserializationTest {
             alice.rpc.uploadAttachment(inputStream)
 
             // Note: TransactionDeserialisationException is swallowed on the receiver node (without updating the vault).
-            val stx = alice.rpc.startFlow(::AttachmentFlowV1, bob.nodeInfo.singleIdentity(), defaultNotaryIdentity, hash, null).returnValue.getOrThrow(30.seconds)
+            val stx = alice.rpc.startFlow(::AttachmentFlowV1, bob.nodeInfo.singleIdentity(), defaultNotaryIdentity, hash, null).returnValue.getOrThrow(flowTimeout)
             println("Alice txId: ${stx.id}")
 
             waitForAllFlowsToComplete(bob)
