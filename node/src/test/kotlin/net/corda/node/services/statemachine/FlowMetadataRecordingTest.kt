@@ -44,6 +44,7 @@ import net.corda.testing.driver.DriverParameters
 import net.corda.testing.driver.driver
 import net.corda.testing.node.User
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.within
 import org.junit.Before
 import org.junit.Ignore
 import org.junit.Test
@@ -73,6 +74,14 @@ class FlowMetadataRecordingTest {
         MyFlow.hookAfterSuspend = null
         MyResponder.hookAfterInitialCheckpoint = null
         MyFlowWithoutParameters.hookAfterInitialCheckpoint = null
+    }
+
+    /**
+     * The database rounds the stored time to its column precision (microseconds on H2), which can carry it into the next
+     * millisecond, so truncating both sides to milliseconds is not enough.
+     */
+    private fun assertInvocationInstant(expected: Instant, actual: Instant) {
+        assertThat(actual).isCloseTo(expected, within(1, ChronoUnit.MILLIS))
     }
 
     @Test(timeout = 300_000)
@@ -119,8 +128,7 @@ class FlowMetadataRecordingTest {
                 assertThat(it.launchingCordapp).contains("custom-cordapp")
                 assertEquals(PLATFORM_VERSION, it.platformVersion)
                 assertEquals(user.username, it.startedBy)
-                assertEquals(context!!.trace.invocationId.timestamp.truncatedTo((ChronoUnit.MILLIS)),
-                             it.invocationInstant.truncatedTo(ChronoUnit.MILLIS))
+                assertInvocationInstant(context!!.trace.invocationId.timestamp, it.invocationInstant)
                 assertTrue(it.startInstant >= it.invocationInstant)
                 assertNull(it.finishInstant)
             }
@@ -161,8 +169,7 @@ class FlowMetadataRecordingTest {
                 assertThat(it.launchingCordapp).contains("custom-cordapp")
                 assertEquals(PLATFORM_VERSION, it.platformVersion)
                 assertEquals(user.username, it.startedBy)
-                assertEquals(context!!.trace.invocationId.timestamp.truncatedTo(ChronoUnit.MILLIS),
-                             it.invocationInstant.truncatedTo(ChronoUnit.MILLIS))
+                assertInvocationInstant(context!!.trace.invocationId.timestamp, it.invocationInstant)
                 assertTrue(it.startInstant >= it.invocationInstant)
                 assertNull(it.finishInstant)
             }
@@ -264,8 +271,7 @@ class FlowMetadataRecordingTest {
                 assertThat(it.launchingCordapp).contains("custom-cordapp")
                 assertEquals(PLATFORM_VERSION, it.platformVersion)
                 assertEquals(nodeAHandle.nodeInfo.singleIdentity().name.toString(), it.startedBy)
-                assertEquals(context!!.trace.invocationId.timestamp.truncatedTo(ChronoUnit.MILLIS),
-                             it.invocationInstant.truncatedTo(ChronoUnit.MILLIS))
+                assertInvocationInstant(context!!.trace.invocationId.timestamp, it.invocationInstant)
                 assertTrue(it.startInstant >= it.invocationInstant)
                 assertNull(it.finishInstant)
             }
@@ -313,8 +319,7 @@ class FlowMetadataRecordingTest {
                 assertThat(it.launchingCordapp).contains("custom-cordapp")
                 assertEquals(PLATFORM_VERSION, it.platformVersion)
                 assertEquals(MyService::class.java.name, it.startedBy)
-                assertEquals(context!!.trace.invocationId.timestamp.truncatedTo(ChronoUnit.MILLIS),
-                             it.invocationInstant.truncatedTo(ChronoUnit.MILLIS))
+                assertInvocationInstant(context!!.trace.invocationId.timestamp, it.invocationInstant)
                 assertTrue(it.startInstant >= it.invocationInstant)
                 assertNull(it.finishInstant)
             }
@@ -369,8 +374,7 @@ class FlowMetadataRecordingTest {
                 assertThat(it.launchingCordapp).contains("custom-cordapp")
                 assertEquals(PLATFORM_VERSION, it.platformVersion)
                 assertEquals("Scheduler", it.startedBy)
-                assertEquals(context!!.trace.invocationId.timestamp.truncatedTo(ChronoUnit.MILLIS),
-                             it.invocationInstant.truncatedTo(ChronoUnit.MILLIS))
+                assertInvocationInstant(context!!.trace.invocationId.timestamp, it.invocationInstant)
                 assertTrue(it.startInstant >= it.invocationInstant)
                 assertNull(it.finishInstant)
             }
@@ -412,7 +416,7 @@ class FlowMetadataRecordingTest {
             metadata!!.let {
                 assertNull(it.finishInstant)
                 assertNotNull(finishTime)
-                assertTrue(finishTime!! >= it.startInstant)
+                assertTrue(finishTime >= it.startInstant)
             }
         }
     }
