@@ -105,7 +105,7 @@ class OpenTelemetryComponent(serviceName: String, val spanStartEndEventsEnabled:
                     value
                 } else null
             }
-            @Deprecated("TextMapGetter.keys is deprecated since OpenTelemetry 1.67; retained to preserve existing behaviour")
+            @Suppress("OVERRIDE_DEPRECATION")
             override fun keys(carrier: ContextCarrier): MutableIterable<String> {
                 return carrier.context.keys
             }
