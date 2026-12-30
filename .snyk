@@ -5,583 +5,408 @@ ignore:
   SNYK-JAVA-COMSQUAREUPOKHTTP3-2958044:
     - '*':
         reason: >-
-          CVE-2023-0833: The vulnerability in okhttp’s error handling is only
-          exploitable in services that receive and parse HTTP requests. Corda
-          does not receive HTTP requests and thus is not exposed to this issue.
+          CVE-2023-0833: If a header value contains an illegal character,
+          OkHttp includes the full value in the exception message, which can
+          expose a secret. Corda does not put passwords, tokens or other
+          secrets in OkHttp headers. It is fixed in OkHttp 4.9.2, which needs
+          a newer Kotlin than the 1.2.71 used by Corda 4.11. Hence Corda is
+          not impacted by this vulnerability.
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-06-09T12:24:19.438Z
   SNYK-JAVA-ORGJETBRAINSKOTLIN-2628385:
     - '*':
         reason: >-
-          CVE-2022-24329: This is a build time vulnerability. It relates to the
-          inability to lock dependencies for Kotlin Multiplatform Gradle
-          Projects. At build time for Corda we do not use Multiplatform Gradle
-          Projects so are not affected by this vulnerability. In addition as it
-          is a build time vulnerability released artifacts are not affected.
+          CVE-2022-24329: Dependencies cannot be locked in Kotlin
+          Multiplatform Gradle projects. This only affects the build of
+          Multiplatform projects. Corda is not a Multiplatform project, and
+          the released jars are not affected. It is fixed in Kotlin 1.6.0, but
+          Corda 4.11 uses Kotlin 1.2.71. Hence Corda is not impacted by this
+          vulnerability.
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-06-04T16:01:10.418Z
   SNYK-JAVA-ORGJETBRAINSKOTLIN-2393744:
     - '*':
         reason: >-
-          CVE-2020-29582: This vulnerability relates to information exposure via
-          creation of temporary files (via Kotlin functions) with insecure
-          permissions. Corda does not use any of the vulnerable functions so it
-          not susceptible to this vulnerability.
+          CVE-2020-29582: The Kotlin functions createTempDir and
+          createTempFile create files that other local users can read. Neither
+          Corda nor any of its dependencies calls these functions. It is fixed
+          in Kotlin 2.1.0, but Corda 4.11 uses Kotlin 1.2.71. Hence Corda is
+          not impacted by this vulnerability.
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-06-04T16:01:08.069Z
   SNYK-JAVA-ORGYAML-3152153:
     - '*':
         reason: >-
-          CVE-2022-1471: There is a transitive dependency on snakeyaml from the
-          third party components jackson-dataformat-yaml and liquidbase-core.
-          The jackson-dataformat-yaml component does not use the snakeyaml
-          databinding layer. For Liquibase we use xml in the changelog files not
-          yaml. So given this Corda is not susceptible to this vulnerability.
+          CVE-2022-1471: SnakeYAML can run code when it loads untrusted YAML
+          with its default Constructor. Liquibase brings in SnakeYAML 1.33 and
+          reads changelog files with the SafeConstructor, which is not
+          affected. Jackson does not use the affected class either. Hence
+          Corda is not impacted by this vulnerability.
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-06-04T16:01:12.723Z
   SNYK-JAVA-ORGAPACHEACTIVEMQ-15423960:
     - '*':
         reason: >-
-          CVE-2026-27446: This is a missing-authentication issue in Artemis
-          Core federation, where a client that has not logged in can make a
+          CVE-2026-27446: A client that has not logged in can make an Artemis
           broker open a federation connection to a server chosen by the
-          attacker. This is already fixed in Corda 4.11, which uses R3's fork
-          of Artemis (org.apache.activemq:artemis-server@2.19.2_r3). The fork
-          back-ports the upstream fix from Artemis 2.52.0, see
-          https://github.com/corda/activemq-artemis/pull/4. The broker now
-          rejects a federation request unless the client has logged in and has
-          a role that is allowed to use federation, and Corda does not allow
-          any role. Snyk still reports the issue because it only compares
-          version numbers. Hence Corda is not impacted by this vulnerability.
-          Fix : org.apache.activemq:artemis-server@2.19.2_r3 (R3 fork), already in use
-          Recommended : No action needed, already fixed
+          attacker. This is fixed in R3's fork of Artemis (2.19.2_r3) that
+          Corda 4.11 uses, see
+          https://github.com/corda/activemq-artemis/pull/4. Snyk still reports
+          it because it only compares version numbers. Hence Corda is not
+          impacted by this vulnerability.
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-12-29T00:00:00.000Z
   SNYK-JAVA-ORGAPACHEACTIVEMQ-9598037:
     - '*':
         reason: >-
-          CVE-2025-27427: This vulnerability allows a user with queue creation
-          permissions to improperly modify an addresses routing type without
-          having address-creation permissions. In Corda Artemis is embedded or
-          used in tightly controlled external configurations accessible only to
-          trusted Corda nodes under authenticated conditions. There are no
-          untrusted users with the permissions needed to exploit the
-          vulnerability. Therefore Corda is not susceptible to this
-          vulnerability. 
+          CVE-2025-27427: An Artemis user who can create a queue can change
+          the routing type of an address without the permission to create that
+          address. Corda RPC users can only create queues under their own RPC
+          client address, where they also have the permission to create the
+          address. Other nodes cannot create queues. It is fixed in Artemis
+          2.40.0, which needs Java 17. Hence Corda is not impacted by this
+          vulnerability.
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-06-04T16:00:35.476Z
   SNYK-JAVA-ORGAPACHEACTIVEMQ-9689862:
     - '*':
         reason: >-
-          CVE-2025-27391: This vulnerability allows sensitive information to be
-          written to the Corda log file when debugging is enabled. Debug logging
-          is an exceptional (and temporary) configuration, and the expectation
-          is that logs are only accessed by trusted administrators.
+          CVE-2025-27391: Artemis writes broker properties, which can include
+          passwords, to the log at debug level. It only logs Java system
+          properties whose name starts with brokerconfig., and Corda does not
+          set or use any of these. It is fixed in Artemis 2.40.0, which needs
+          Java 17. Hence Corda is not impacted by this vulnerability.
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-06-04T16:00:37.541Z
   SNYK-JAVA-ORGAPACHEACTIVEMQ-9689863:
     - '*':
         reason: >-
-          CVE-2025-27391: This vulnerability allows sensitive information to be
-          written to the Corda log file when debugging is enabled. Debug logging
-          is an exceptional (and temporary) configuration, and the expectation
-          is that logs are only accessed by trusted administrators.
+          CVE-2025-27391: Artemis writes broker properties, which can include
+          passwords, to the log at debug level. It only logs Java system
+          properties whose name starts with brokerconfig., and Corda does not
+          set or use any of these. It is fixed in Artemis 2.40.0, which needs
+          Java 17. Hence Corda is not impacted by this vulnerability.
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-06-04T16:00:39.716Z
   SNYK-JAVA-ORGAPACHEACTIVEMQ-9689864:
     - '*':
         reason: >-
-          CVE-2025-27391: This vulnerability allows sensitive information to be
-          written to the Corda log file when debugging is enabled. Debug logging
-          is an exceptional (and temporary) configuration, and the expectation
-          is that logs are only accessed by trusted administrators.
+          CVE-2025-27391: Artemis writes broker properties, which can include
+          passwords, to the log at debug level. It only logs Java system
+          properties whose name starts with brokerconfig., and Corda does not
+          set or use any of these. It is fixed in Artemis 2.40.0, which needs
+          Java 17. Hence Corda is not impacted by this vulnerability.
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-06-04T16:00:42.305Z
   SNYK-JAVA-ORGAPACHESHIRO-15253617:
     - '*':
         reason: >-
-          CVE-2026-23903: This is an issue reported for Apache Shiro and can
-          only be exploited from a case-insensitive filesystem such as MacOS.
-          Linux is the only supported production platform for Corda, which is by
-          default a case-sensitive filesystem, and so Corda is not exposed to
-          this issue whilst running in production. It should be noted that Corda
-          is supported for development on Windows and MacOS and so development
-          deployments may be susceptbile to this issue.
+          CVE-2026-23903: Shiro can be bypassed when it protects static files
+          on a case-insensitive filesystem. Corda only uses Shiro to check RPC
+          user names, passwords and permissions. It does not use shiro-web,
+          and Shiro does not protect or serve any files. It is fixed in Shiro
+          2.1.0, which needs Java 11. Hence Corda is not impacted by this
+          vulnerability.
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-06-04T16:00:54.264Z
   SNYK-JAVA-ORGAPACHESHIRO-15253618:
     - '*':
         reason: >-
-          CVE-2026-23901: This is an issue reported for Apache Shiro that is
-          exploited by measuring time delays from repeated authentication
-          attempts. This can only be exploited from a local attacker, such as a
-          malicious RPC client running within the Corda environment. Since Corda
-          is deployed in a securely-administered environment there is no
-          opportunity for such an attack to take place.
+          CVE-2026-23901: The time that Shiro takes to reject a login can show
+          whether a user name exists. Corda uses Shiro to log in RPC users, so
+          a client that can reach the RPC port could use this to guess user
+          names. It does not reveal passwords, and Corda delays repeated
+          failed logins. It is fixed in Shiro 2.1.0, which needs Java 11.
+          Accepted risk: only allow trusted hosts to reach the RPC port.
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-06-04T16:00:56.835Z
   SNYK-JAVA-ORGECLIPSEJETTY-15426540:
     - '*':
         reason: >-
-          CVE-2025-11143: This is an issue with handling invalid or unusual HTTP
-          URIs. Corda only uses Jetty in tests and some samples, and so an
-          external attacker would not be able to exploit this.
+          CVE-2025-11143: Jetty reads some invalid URIs differently from other
+          servers. Corda only uses Jetty in test tooling (node-driver),
+          samples and the unsupported demo web server (testserver). It is not
+          part of the Corda node, which has no Jetty server. It is fixed in
+          Jetty 12.0.31, which needs Java 17. Hence Corda is not impacted by
+          this vulnerability.
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-06-04T16:00:59.863Z
   SNYK-JAVA-ORGECLIPSEJETTY-16061843:
     - '*':
         reason: >-
-          CVE-2026-2332: This is an issue with handling HTTP requests with
-          improperly terminated quoted strings. Corda only uses Jetty in tests
-          and some samples, and so an external attacker would not be able to
-          exploit this.
+          CVE-2026-2332: Jetty allows HTTP request smuggling through badly
+          terminated quoted strings. Corda only uses Jetty in test tooling
+          (node-driver), samples and the unsupported demo web server
+          (testserver). It is not part of the Corda node, which has no Jetty
+          server. It is fixed in Jetty 12.0.33, which needs Java 17. Hence
+          Corda is not impacted by this vulnerability.
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-06-04T16:01:02.567Z
   SNYK-JAVA-ORGGRADLE-5750785:
     - '*':
         reason: >-
-          CVE-2023-35947: This is a build-related vulnerability that does not
-          affect the running of Corda. The Gradle build for Corda does not
-          unpack any TAR archives. Corda is not exposed to this vulnerability.
+          CVE-2023-35947: Gradle can write files outside the target folder
+          when it unpacks a malicious TAR archive. The Gradle tooling API is
+          only used by the node-driver test tooling, to build test CorDapps.
+          The Corda build does not unpack TAR archives, and the node does not
+          contain Gradle. It is fixed in Gradle 7.6.2, which does not work
+          with the Corda 4.11 build. Hence Corda is not impacted by this
+          vulnerability.
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-06-04T16:01:04.852Z
   SNYK-JAVA-COMSQUAREUPOKHTTP3-13961111:
     - '*':
         reason: >-
-          CVE-2021-0341: com.squareup.okhttp3:okhttp is a direct dependency for
-          Corda and Corda doesn't use the vulnerable function
-          OkHostnameVerifier.verifyHostName(), and so is not exposed to this
-          vulnerability. 
+          CVE-2021-0341: OkHttp can accept a TLS certificate issued for a
+          different host name. The only released Corda components that make
+          calls with this library are the OpenTelemetry driver and the metrics
+          collector. Both always use plain HTTP, so the host name check is
+          never used. It is fixed in OkHttp 4.9.2, which needs a newer Kotlin
+          than the 1.2.71 used by Corda 4.11. Hence Corda is not impacted by
+          this vulnerability.
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-06-05T15:18:18.653Z
   SNYK-JAVA-ORGAPACHESHIRO-17116505:
     - '*':
         reason: >-
-          CVE-2026-43827: This vulnerability applies to web applications that
-          use Apache Shiro to manage HTTP sessions. Corda does not use Shiro for
-          any web or HTTP functionality. Shiro is used solely to authenticate
-          and authorise connections over Corda's internal RPC interface, which
-          has no concept of sessions or cookies. The attack vector described —
-          planting a session ID before a user logs in via a browser — does not
-          exist in this context. Corda is not exposed to this issue.
+          CVE-2026-43827: Shiro keeps the same session identifier after a user
+          logs in, which allows session fixation. Corda only uses Shiro to
+          check RPC user names, passwords and permissions. It does not use
+          shiro-web, and never calls the Shiro login operation or creates
+          Shiro sessions. It is fixed in Shiro 2.2.0, which needs Java 11.
+          Hence Corda is not impacted by this vulnerability.
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-06-09T11:23:23.674Z
   SNYK-JAVA-ORGAPACHESHIRO-17116503:
     - '*':
         reason: >-
-          CVE-2026-43828: This vulnerability concerns Apache Shiro sending
-          authentication cookies over unencrypted HTTP connections. Corda does
-          not use Shiro for any web or HTTP functionality, and Corda does not
-          use cookies at all. Shiro is used solely to authenticate and authorise
-          connections over Corda's internal RPC interface. As no cookies are
-          ever created or transmitted, the risk described in this vulnerability
-          cannot materialise, and so is not applicable to Corda.
+          CVE-2026-43828: Shiro can send session cookies over unencrypted
+          HTTP. Corda only uses Shiro to check RPC user names, passwords and
+          permissions. It does not use shiro-web, HTTP or cookies. It is fixed
+          in Shiro 2.2.0, which needs Java 11. Hence Corda is not impacted by
+          this vulnerability.
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-06-09T11:23:25.815Z
   SNYK-JAVA-ORGAPACHESHIRO-17378764:
     - '*':
         reason: >-
-          CVE-2026-49268: This is a vulnerability in Apache Shiro that allows
-          attackers to manipulate directory service (LDAP) queries. Corda does
-          not use the affected LDAP authentication feature — Shiro is used
-          solely to enforce access controls for internal connections, backed by
-          configuration files or an internal database. As the vulnerable
-          functionality is never invoked there is no exploitable attack surface,
-          and so Corda is not impacted by this vulnerability.
+          CVE-2026-49268: The Shiro LDAP and Active Directory realms allow
+          LDAP injection. Corda does not use these realms. RPC users are read
+          from the node configuration or from a database. It is fixed in Shiro
+          2.2.1, which needs Java 11. Hence Corda is not impacted by this
+          vulnerability.
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-06-22T14:58:24.280Z
   SNYK-JAVA-ORGAPACHESHIRO-17756768:
     - '*':
         reason: >-
-          CVE-2026-56130: Apache Shiro is used exclusively for stateless RPC
-          authorization in Corda 4.11. CVE-2026-56130 is conditional on Shiro's
-          RememberMe functionality being enabled — this project does not enable,
-          configure, or reference RememberMeManager or any RememberMe API
-          anywhere in the codebase. As the prerequisite for exploitation is
-          absent, Corda OS 4.11 is not affected by this vulnerability.
+          CVE-2026-56130: The Shiro RememberMe cookie can be replayed after it
+          has expired. Corda only uses Shiro to check RPC user names,
+          passwords and permissions. It does not use shiro-web, and never
+          enables RememberMe. It is fixed in Shiro 3.0.0, which needs Java 17.
+          Hence Corda is not impacted by this vulnerability.
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-08-12T00:00:00.000Z
   SNYK-JAVA-ORGECLIPSEJETTY-18230938:
     - '*':
         reason: >-
-          CVE-2026-10050, CVE-2026-6790: (Jetty request-authority/Host-header
-          mismatch) affects Jetty's HTTP server request handling, but the
-          vulnerable Jetty server classes are only pulled in by test-only
-          tooling, none of which ship in the released Corda Enterprise node
-          artifact. Production nodes carry no embedded Jetty HTTP server and use
-          Artemis/AMQP for P2P and RPC, so the exploitable attack surface
-          (untrusted HTTP traffic hitting a live Jetty server) does not exist in
-          our shipped product.
+          CVE-2026-10050: Jetty digest authentication can accept a wrong
+          password when the real one has non-Latin characters. Corda only uses
+          Jetty in test tooling (node-driver), samples and the unsupported
+          demo web server (testserver). Corda does not use digest
+          authentication, and Jetty is not part of the Corda node, which has
+          no Jetty server. The 9.4 fix (9.4.63) is not published to Maven
+          Central, and other fixed versions do not run on Java 8. Hence Corda
+          is not impacted by this vulnerability.
         expires: 2029-08-01T01:00:00.000Z
         created: 2026-08-20T00:00:00.000Z
   SNYK-JAVA-ORGECLIPSEJETTY-19644207:
     - '*':
         reason: >-
-          CVE-2026-19203: The vulnerable Jetty server classes are only pulled
-          in by test-only tooling and by the unsupported demo webserver
-          (testing/testserver). Specifically, the test-only tooling and the
-          demo webserver artifacts are not included in the released Corda
-          Enterprise node artifact, so production nodes do not ship embedded
-          Jetty server classes (for example, org.eclipse.jetty.server.*).
-          Production nodes use Artemis/AMQP for P2P and RPC, hence Corda is
-          safe from this vulnerability.
-          This issue is fixed in newer versions (12.0.38, 12.1.12), but those
-          versions are not compatible with the Corda 4.11 baseline (Java 8 and Kotlin
-          1.2.71). So best we could do is move to latest version we can, that is
-          org.eclipse.jetty:jetty-http@9.4.58.v20250814.
-          Fix : org.eclipse.jetty:jetty-http@12.0.38, @12.1.12
-          Compatibility : java 17 , kotlin 1.9.20
-          Recommended : Upgrade to Corda 4.12
+          CVE-2026-19203: Jetty allows HTTP request smuggling. Corda only uses
+          Jetty in test tooling (node-driver), samples and the unsupported
+          demo web server (testserver). It is not part of the Corda node,
+          which has no Jetty server. It is fixed in Jetty 12.0.38, which needs
+          Java 17. Hence Corda is not impacted by this vulnerability.
         expires: 2029-08-01T01:00:00.000Z
         created: 2026-09-10T00:00:00.000Z
   SNYK-JAVA-IOMICROMETER-19233327:
     - '*':
         reason: >-
-          CVE-2026-59296: This is a CRLF injection issue in Micrometer's
-          DatadogStatsdLineBuilder, EtsyStatsdLineBuilder and
-          LoggingMeterRegistry. micrometer-core is only pulled in transitively
-          by artemis-server, to support Artemis's optional metrics plugin.
-          Corda's embedded broker configuration (SecureArtemisConfiguration)
-          never registers a metrics plugin, so none of these classes are used.
-          Hence Corda is not impacted by this vulnerability.
-          This issue is fixed in newer versions (1.16.7, 1.17.1), but those
-          versions carry Kotlin metadata that the Kotlin 1.2.71 compiler used
-          by Corda 4.11 cannot read, so Corda does not compile with them on
-          the classpath. So we stay on the version that artemis-
-          server@2.19.2_r3 brings in.
-          Fix : io.micrometer:micrometer-core@1.16.7, @1.17.1
-          Compatibility : a Kotlin compiler newer than 1.2.71
-          Recommended : Upgrade to Corda 4.12
+          CVE-2026-59296: Micrometer's StatsD line builders and
+          LoggingMeterRegistry allow CRLF injection. Micrometer is only
+          present because Artemis has an optional metrics plugin. Corda never
+          configures that plugin, so these classes are not used. It is fixed
+          in Micrometer 1.16.7, which needs a newer Kotlin than the 1.2.71
+          used by Corda 4.11. Hence Corda is not impacted by this
+          vulnerability.
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-12-29T00:00:00.000Z
   SNYK-JAVA-IOMICROMETER-19256585:
     - '*':
         reason: >-
-          CVE-2026-59295: This is a memory leak in Micrometer's
-          MicrometerHttpClientInterceptor, which an application has to
-          register on an Apache HttpClient to collect metrics. micrometer-core
-          is only pulled in transitively by artemis-server, to support
-          Artemis's optional metrics plugin. Corda does not use Micrometer and
-          never registers this interceptor. Hence Corda is not impacted by
-          this vulnerability.
-          This issue is fixed in newer versions (1.16.7, 1.17.1), but those
-          versions carry Kotlin metadata that the Kotlin 1.2.71 compiler used
-          by Corda 4.11 cannot read, so Corda does not compile with them on
-          the classpath. So we stay on the version that artemis-
-          server@2.19.2_r3 brings in.
-          Fix : io.micrometer:micrometer-core@1.16.7, @1.17.1
-          Compatibility : a Kotlin compiler newer than 1.2.71
-          Recommended : Upgrade to Corda 4.12
+          CVE-2026-59295: Micrometer's MicrometerHttpClientInterceptor leaks
+          memory. Micrometer is only present because Artemis has an optional
+          metrics plugin. Neither Corda nor any of its dependencies uses this
+          interceptor. It is fixed in Micrometer 1.16.7, which needs a newer
+          Kotlin than the 1.2.71 used by Corda 4.11. Hence Corda is not
+          impacted by this vulnerability.
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-12-29T00:00:00.000Z
   SNYK-JAVA-ORGECLIPSEJETTY-18230908:
     - '*':
         reason: >-
-          CVE-2026-6790: (Jetty request-authority/Host-header mismatch) affects
-          Jetty HTTP server request handling, but in this codebase the relevant
-          Jetty server classes are pulled in through test/sample paths and are
-          not part of the released Corda Enterprise node artifact. Production
-          nodes use Artemis/AMQP for P2P and RPC and do not expose an embedded
-          Jetty HTTP server attack surface.
-          This issue is fixed in newer versions (9.4.61, 10.0.29, 11.0.29,
-          12.0.35, 12.1.9), but those versions are not compatible with the Corda
-          4.11 baseline (Java 8 and Kotlin 1.2.71). So best we could do is move
-          to latest version we can, that is org.eclipse.jetty:jetty-servlet@9.4.58.v20250814.
-          Fix : org.eclipse.jetty:jetty-server@9.4.61, @10.0.29, @11.0.29, @12.0.35, @12.1.9
-          Compatibility : java 17 , kotlin 1.9.20
-          Recommended : Upgrade to Corda 4.12
+          CVE-2026-6790: Jetty does not check that the request authority and
+          the Host header match. Corda only uses Jetty in test tooling
+          (node-driver), samples and the unsupported demo web server
+          (testserver). It is not part of the Corda node, which has no Jetty
+          server. The 9.4 fix (9.4.61) is not published to Maven Central, and
+          other fixed versions do not run on Java 8. Hence Corda is not
+          impacted by this vulnerability.
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-09-15T00:00:00.000Z
   SNYK-JAVA-ORGAPACHESHIRO-17756769:
     - '*':
         reason: >-
-          CVE-2026-56130: This vulnerability affects Apache Shiro's RememberMe
-          cookie functionality, which is only present in the shiro-web module.
-          Corda does not use shiro-web, and RPCSecurityManagerImpl uses Shiro
-          only for RPC authentication and authorisation (not browser/web
-          sessions), with RememberMe never enabled. Corda is not exposed to
-          this issue.
-          This issue is fixed in newer version (3.0.0), but this version is not
-          compatible with Java 8 and Kotlin 1.2.71. So best we could do is move
-          to latest version we can, that is
-          org.apache.shiro:shiro-lang@1.13.0.
-          Fix : org.apache.shiro:shiro-lang@3.0.0
-          Compatibility : java 17 , kotlin 1.9.20
-          Recommended : Upgrade to Corda 4.12
+          CVE-2026-56130: The Shiro RememberMe cookie can be replayed after it
+          has expired. Corda only uses Shiro to check RPC user names,
+          passwords and permissions. It does not use shiro-web, and never
+          enables RememberMe. It is fixed in Shiro 3.0.0, which needs Java 17.
+          Hence Corda is not impacted by this vulnerability.
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-09-15T00:00:00.000Z
   SNYK-JAVA-ORGAPACHEACTIVEMQ-20186821:
     - '*':
         reason: >-
-          CVE-2026-57822: This is a deserialization issue in Artemis
-          message-based management requests, exploitable only by an
-          authenticated client holding the MANAGE permission on the management
-          address. Corda's embedded P2P and RPC brokers grant no role or any
-          permission on the management address, so such requests are rejected
-          before any parameters are processed. Broker logins are also limited
-          to the node itself, peers with network-issued certificates and
-          operator-configured RPC users. In addition, the node installs a
-          JVM-wide deserialization filter that rejects all non-primitive
-          classes. As the vulnerable functionality is never reachable, Corda
-          is not impacted by this vulnerability.
-          This issue is fixed in newer versions (2.50.0, 2.57.0), but those
-          versions are not compatible with Java 8 and Kotlin 1.2.71.
-          Fix : org.apache.activemq:artemis-core-client@2.57.0,
-          org.apache.activemq:artemis-amqp-protocol@2.50.0
-          Compatibility : java 17 , kotlin 1.9.20
-          Recommended : Upgrade to Corda 4.12
+          CVE-2026-57822: An Artemis client with the manage permission can
+          send a management request that makes the broker deserialize
+          untrusted data. Corda grants the manage permission only to the
+          node's own user, which logs in with the node's TLS certificate. RPC
+          users and other nodes do not have it. It is fixed in Artemis 2.57.0,
+          which needs Java 17. Hence Corda is not impacted by this
+          vulnerability.
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-10-13T00:00:00.000Z
   SNYK-JAVA-ORGAPACHEACTIVEMQ-20159147:
     - '*':
         reason: >-
-          CVE-2026-57967: This is a missing-authentication issue in the
-          Artemis CORE protocol SESSION_REATTACH handling, allowing an attacker
-          who can reach a broker port to take over an existing session. The
-          Corda P2P broker and RPC admin acceptors require mutual TLS with
-          certificates issued by the network root CA or the node itself, so an
-          unauthenticated attacker cannot establish a connection to them. The
-          RPC acceptor is intended to be reachable only from trusted internal
-          networks, and exploitation additionally requires identifying a live
-          session; operators can further reduce exposure by enabling RPC TLS
-          (rpcSettings.useSsl) and restricting network access to the RPC port.
-          This issue is fixed in newer versions (2.50.0, 2.57.0), but those
-          versions are not compatible with Java 8 and Kotlin 1.2.71
-          Fix : org.apache.activemq:artemis-server@2.57.0,
-          org.apache.activemq:artemis-amqp-protocol@2.50.0
-          Compatibility : java 17 , kotlin 1.9.20
-          Recommended : Upgrade to Corda 4.12
+          CVE-2026-57967: A client that has not logged in can reattach to an
+          existing Artemis session if it knows the session identifier. The P2P
+          port needs a certificate from the Corda network, but the RPC port
+          does not need a client certificate, so a client that can reach the
+          RPC port could use this. Corda RPC sessions cannot be taken over
+          this way, but they can be closed. It is fixed in Artemis 2.57.0,
+          which needs Java 17. Accepted risk: only allow trusted hosts to
+          reach the RPC and P2P ports.
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-10-13T00:00:00.000Z
   SNYK-JAVA-ORGAPACHEACTIVEMQ-20186768:
     - '*':
         reason: >-
-          CVE-2026-49362: This is a missing-authentication issue in the Artemis
-          CORE protocol handler, allowing a client that has opened a connection
-          to a CORE acceptor to create durable queues before authenticating.
-          The impact is limited to availability (resource consumption on the
-          broker); it does not allow messages, transactions or vault data to be
-          read or modified. In Corda, the P2P broker acceptor requires mutual TLS
-          with a certificate issued by the network root CA, and the RPC admin
-          acceptor requires mutual TLS with the node's own certificate, so an
-          unauthenticated attacker cannot establish a connection to either of
-          them. The RPC acceptor is intended to be reachable only from trusted
-          internal networks; operators must restrict network access to the RPC
-          port, as enabling RPC TLS (rpcSettings.useSsl) does not require client
-          certificates and does not mitigate this issue on its own.
-          Where a node is configured to use an external Artemis broker
-          (messagingServerExternal), that broker is deployed and managed by
-          the operator, who must restrict network access to its acceptors.
-          This issue is fixed in newer versions (2.57.0), but those versions
-          are not compatible with Java 8 and Kotlin 1.2.71.
-          Fix : org.apache.artemis:artemis-server@2.57.0
-          Compatibility : java 17 , kotlin 1.9.20
-          Recommended : Upgrade to Corda 4.12
+          CVE-2026-49362: A client that has not logged in can create queues on
+          an Artemis broker. The P2P port needs a certificate from the Corda
+          network, but the RPC port does not need a client certificate, so a
+          client that can reach the RPC port could use this. It could create
+          unwanted queues, but not read messages, because that needs a login.
+          It is fixed in Artemis 2.57.0, which needs Java 17. Accepted risk:
+          only allow trusted hosts to reach the RPC and P2P ports.
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-11-05T00:00:00.000Z
   SNYK-JAVA-ORGAPACHEACTIVEMQ-20159299:
     - '*':
         reason: >-
-          CVE-2026-49364: This is a missing-authentication issue in Artemis
-          cluster discovery, where a broker trusts unauthenticated UDP
-          multicast/JGroups discovery announcements and sends the cluster
-          user's credentials to an attacker-advertised peer. It is only
-          exploitable when a cluster connection uses a broadcast/discovery
-          group. Corda's embedded P2P and RPC brokers do not configure any
-          broadcast groups, discovery groups or cluster connections, the
-          cluster password is set to a random 128-bit value as clustering is
-          not used, and JGroups is excluded from the classpath. Corda clients
-          connect to statically configured addresses and never use discovery.
-          Where a node is configured to use an external Artemis broker
-          (messagingServerExternal), that broker is deployed and managed by
-          the operator, who must not enable discovery on untrusted networks.
-          As the vulnerable functionality is never used, Corda is not
-          impacted by this vulnerability.
-          This issue is fixed in newer versions (2.57.0), but those versions
-          are not compatible with Java 8 and Kotlin 1.2.71.
-          Fix : org.apache.artemis:artemis-server@2.57.0,
-          org.apache.artemis:artemis-core-client@2.57.0
-          Compatibility : java 17 , kotlin 1.9.20
-          Recommended : Upgrade to Corda 4.12
+          CVE-2026-49364: Artemis brokers in a cluster send their cluster
+          credentials before the other broker has been authenticated. The
+          brokers inside a Corda node are not clustered, so these credentials
+          are never sent. The broker configuration that Corda generates for a
+          high availability setup uses mutual TLS. It is fixed in Artemis
+          2.57.0, which needs Java 17. Hence Corda is not impacted by this
+          vulnerability.
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-11-05T00:00:00.000Z
   SNYK-JAVA-ORGAPACHEACTIVEMQ-20260798:
     - '*':
         reason: >-
-          CVE-2026-49363: This is a missing-authentication issue in the Artemis
-          CORE protocol handler, allowing a client that has opened a connection
-          to a CORE acceptor to subscribe to the cluster topology before
-          authenticating and learn cluster member node IDs and connector
-          details. The impact is limited to information disclosure; it does not
-          allow messages to be read or broker state to be modified. Corda's
-          embedded P2P and RPC brokers are not clustered, so the only
-          information exposed is the broker's own randomly generated internal
-          node ID, which is not a Corda identity or key. In addition, the P2P
-          broker acceptor requires mutual TLS with a certificate issued by the
-          network root CA, and the RPC admin acceptor requires mutual TLS with
-          the node's own certificate, so an unauthenticated attacker cannot
-          establish a connection to either of them. The RPC acceptor is
-          intended to be reachable only from trusted internal networks;
-          operators must restrict network access to the RPC port.
-          Where a node is configured to use an external Artemis broker
-          (messagingServerExternal), that broker is deployed and managed by
-          the operator, who must restrict network access to its acceptors.
-          This issue is fixed in newer versions (2.57.0), but those versions
-          are not compatible with Java 8 and Kotlin 1.2.71.
-          Fix : org.apache.artemis:artemis-server@2.57.0
-          Compatibility : java 17 , kotlin 1.9.20
-          Recommended : Upgrade to Corda 4.12
+          CVE-2026-49363: A client that has not logged in can read the cluster
+          details of an Artemis broker. The P2P port needs a certificate from
+          the Corda network, but the RPC port does not need a client
+          certificate, so a client that can reach the RPC port could use this.
+          The brokers inside a Corda node are not clustered, so it would only
+          learn the broker's own identifier and connection details. It is
+          fixed in Artemis 2.57.0, which needs Java 17. Accepted risk: only
+          allow trusted hosts to reach the RPC and P2P ports.
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-11-05T00:00:00.000Z
   SNYK-JAVA-JAKARTAVALIDATION-20936881:
     - '*':
         reason: >-
-          CVE-NOT-ASSIGNED: This is an improper input validation issue in
-          Validation.byProvider(), where ProviderSpecificBootstrapImpl uses
-          the single-argument AccessController.doPrivileged, allowing code
-          running in a restricted ProtectionDomain to instantiate an arbitrary
-          class's no-arg constructor with the library's permissions.
-          Exploitation requires the JVM to run with a Java SecurityManager
-          enabled, the library to be granted more permissions than the
-          caller, and the attacker to already be able to run code in-process.
-          Corda does not run with a Java SecurityManager, so no privilege
-          elevation can occur. In addition, jakarta.validation-api is only
-          pulled in transitively by Jersey (jersey-server), which Corda uses
-          only in test tooling (node-driver), the demo webserver
-          (testing/testserver) and sample applications, it is not part of the
-          released Corda node. Hence Corda is not impacted by this
+          Validation.byProvider() can create a class with more permissions
+          than its caller when a Java SecurityManager is enabled. Corda does
+          not use a SecurityManager, and neither Corda nor its dependencies
+          call this method. The library is only in test tooling and samples,
+          not in the node. It is fixed in version 4.0.0-M1, which does not
+          work with Jersey 2. Hence Corda is not impacted by this
           vulnerability.
-          This issue is fixed in jakarta.validation-api@4.0.0-M1 (a milestone
-          release), which uses the jakarta.validation namespace and is not
-          compatible with Jersey 2.x (javax.validation), Java 8 and Kotlin
-          1.2.71.
-          Fix : jakarta.validation:jakarta.validation-api@4.0.0-M1
-          Compatibility : java 17 , kotlin 1.9.20
-          Recommended : Upgrade to Corda 4.12
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-11-06T00:00:00.000Z
   SNYK-JAVA-ORGAPACHEACTIVEMQ-20159298:
     - '*':
         reason: >-
-          CVE-2026-49364: This is a missing-authentication issue in the Artemis
-          cluster connection handshake, where a broker that learns about a peer
-          through cluster discovery (UDP broadcast or JGroups) sends its cluster
-          credentials to that peer before it is authenticated, so an attacker
-          on the discovery network could capture the cluster user's
-          credentials. Corda's embedded P2P and RPC brokers are not clustered:
-          no cluster connection, discovery group or broadcast group is
-          configured, and the cluster password is set to a random 128-bit value
-          that is never shared (SecureArtemisConfiguration), so there is no
-          cluster handshake and no credentials to capture. Corda clients
-          connect to statically configured addresses and never use discovery.
-          Where a node is configured to use an external Artemis broker
-          (messagingServerExternal), that broker is deployed and managed by
-          the operator, who must not enable cluster discovery on untrusted
-          networks.
-          This issue is fixed in newer versions (2.57.0), but those versions
-          are not compatible with Java 8 and Kotlin 1.2.71.
-          Fix : org.apache.artemis:artemis-core-client@2.57.0
-          Compatibility : java 17 , kotlin 1.9.20
-          Recommended : Upgrade to Corda 4.12
+          CVE-2026-49364: Artemis brokers in a cluster send their cluster
+          credentials before the other broker has been authenticated. The
+          brokers inside a Corda node are not clustered, so these credentials
+          are never sent. The broker configuration that Corda generates for a
+          high availability setup uses mutual TLS. It is fixed in Artemis
+          2.57.0, which needs Java 17. Hence Corda is not impacted by this
+          vulnerability.
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-12-08T00:00:00.000Z
   SNYK-JAVA-ORGECLIPSEJETTY-21243559:
     - '*':
         reason: >-
-          CVE-2026-18659: This is an authorization bypass in Jetty's
-          ConstraintSecurityHandler, where a security constraint declared with
-          http-method-omission can be bypassed by a request whose HTTP method
-          is a substring of an omitted method (for example PATCH against an
-          omitted PROPPATCH). It is only exploitable when an application
-          defines servlet security constraints that use http-method-omission.
-          Corda does not define any ConstraintSecurityHandler, ConstraintMapping
-          or http-method-omission constraint. In addition, the vulnerable Jetty
-          classes are only pulled in by test-only tooling (node-driver, node
-          tests) and by the unsupported demo webserver (testing/testserver),
-          which are not included in the released Corda node
-          artifact. Production nodes carry no embedded Jetty HTTP server and
-          use Artemis/AMQP for P2P and RPC, hence Corda is not impacted by
-          this vulnerability.
-          This issue is fixed in newer versions (9.4.65, 10.0.33, 11.0.33),
-          but 9.4.65 is not published to Maven Central after Jetty 9.4 end of
-          life, and the publicly available fixed versions are not compatible
-          with the Corda 4.11 baseline (Java 8 and Kotlin 1.2.71). So best we
-          could do is move to latest version we can, that is
-          org.eclipse.jetty:jetty-security@9.4.58.v20250814.
-          Fix : org.eclipse.jetty:jetty-security@9.4.65, @10.0.33, @11.0.33
-          Compatibility : java 17 , kotlin 1.9.20
-          Recommended : Upgrade to Corda 4.12
+          CVE-2026-18659: A Jetty security constraint can be bypassed with an
+          HTTP method whose name is part of an omitted method. It needs a
+          servlet security constraint that uses http-method-omission. Corda
+          defines no servlet security constraints, and only uses Jetty in test
+          tooling, samples and the unsupported demo web server, not in the
+          node. The 9.4 fix (9.4.65) is not published to Maven Central, and
+          other fixed versions do not run on Java 8. Hence Corda is not
+          impacted by this vulnerability.
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-12-09T00:00:00.000Z
   SNYK-JAVA-ORGECLIPSEJETTY-21243543:
     - '*':
         reason: >-
-          CVE-2026-18662: This is an authorization issue in Jetty's
-          ConstraintSecurityHandler, where two or more security constraints
-          with the same http-method-omission set and no url-patterns are not
-          combined as the Jakarta Servlet specification requires, so a later
-          constraint can override an earlier one and allow HTTP methods that
-          should be denied. It is only exploitable when an application
-          defines servlet security constraints that use http-method-omission.
-          Corda does not define any ConstraintSecurityHandler, ConstraintMapping
-          or http-method-omission constraint. In addition, the vulnerable Jetty
-          classes are only pulled in by test-only tooling (node-driver, node
-          tests) and by the demo webserver (testing/testserver),
-          which are not included in the released Corda node
-          artifact. Production nodes carry no embedded Jetty HTTP server and
-          use Artemis/AMQP for P2P and RPC, hence Corda is not impacted by
-          this vulnerability.
-          This issue is fixed in newer versions (9.4.65, 10.0.33, 11.0.33),
-          but 9.4.65 is not published to Maven Central after Jetty 9.4 end of
-          life, and the publicly available fixed versions are not compatible
-          with the Corda 4.11 baseline (Java 8 and Kotlin 1.2.71). So best we
-          could do is move to latest version we can, that is
-          org.eclipse.jetty:jetty-security@9.4.58.v20250814.
-          Fix : org.eclipse.jetty:jetty-security@9.4.65, @10.0.33, @11.0.33
-          Compatibility : java 17 , kotlin 1.9.20
-          Recommended : Upgrade to Corda 4.12
+          CVE-2026-18662: Jetty does not combine matching security constraints
+          correctly, so a denied HTTP method can be allowed. It needs a
+          servlet security constraint that uses http-method-omission. Corda
+          defines no servlet security constraints, and only uses Jetty in test
+          tooling, samples and the unsupported demo web server, not in the
+          node. The 9.4 fix (9.4.65) is not published to Maven Central, and
+          other fixed versions do not run on Java 8. Hence Corda is not
+          impacted by this vulnerability.
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-12-09T00:00:00.000Z
   SNYK-JAVA-ORGGLASSFISHJAXB-24334069:
     - '*':
         reason: >-
-          CVE-2026-12603: This is an uncontrolled recursion issue in JAXB's
-          DOMScanner.visit(), which can crash the processing thread with a
-          StackOverflowError when an application passes an untrusted, deeply
-          nested DOM tree to JAXB. jaxb-runtime is only pulled in
-          transitively by hibernate-core@5.6.15.Final. Corda has no JAXB code
-          of its own, and Hibernate only calls JAXB with StAX readers (not
-          DOM) to read its own configuration and mapping XML files. Corda
-          registers its database entities as annotated classes and does not
-          pass XML received from outside to Hibernate, so untrusted data does
-          not reach DOMScanner. Hence Corda is not impacted by this
-          vulnerability.
-          This issue is fixed in newer versions (3.0.0-M2), but those versions
-          use the jakarta.xml.bind namespace and are not compatible with
-          Hibernate 5.6.15.Final (javax.xml.bind) used by Corda 4.11.
-          Fix : org.glassfish.jaxb:jaxb-runtime@3.0.0-M2
-          Compatibility : jakarta.xml.bind , Hibernate 6 or later
-          Recommended : Upgrade to Corda 4.15
+          CVE-2026-12603: Passing an untrusted, deeply nested DOM tree to JAXB
+          can crash the thread with a stack overflow. Corda has no JAXB code.
+          Hibernate uses JAXB only to read its own XML configuration files,
+          and does not pass it a DOM tree. It is fixed in JAXB 3.0.0, which
+          does not work with the Hibernate 5.6 used by Corda 4.11. Hence Corda
+          is not impacted by this vulnerability.
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-12-28T00:00:00.000Z
   SNYK-JAVA-COMSUNXMLFASTINFOSET-24222389:
     - '*':
         reason: >-
-          CVE-2026-148633: This is a memory allocation issue in the Fast
-          Infoset decoders (Decoder, SAXDocumentParser, StAXDocumentParser and
-          DOMDocumentParser), which can cause an OutOfMemoryError when an
-          application parses an untrusted Fast Infoset (binary XML) document.
-          FastInfoset is only pulled in transitively by
-          hibernate-core@5.6.15.Final via jaxb-runtime@2.3.1. Corda does not
-          use the Fast Infoset format or call any of these decoders, and
-          Hibernate reads only its own text XML configuration and mapping
-          files. Hence Corda is not impacted by this vulnerability.
-          This issue is fixed in newer versions (2.1.2), but those versions
-          are built for Java 11 and are not compatible with the Corda 4.11
-          baseline (Java 8 and Kotlin 1.2.71).
-          Fix : com.sun.xml.fastinfoset:FastInfoset@2.1.2
-          Compatibility : java 11
-          Recommended : Upgrade to Corda 4.12
+          CVE-2026-148633: Reading an untrusted Fast Infoset (binary XML)
+          document can exhaust memory. FastInfoset is only present because
+          Hibernate uses JAXB. Corda does not read Fast Infoset documents, and
+          Hibernate only reads its own text XML files. It is fixed in
+          FastInfoset 2.1.2, which needs Java 11. Hence Corda is not impacted
+          by this vulnerability.
         expires: 2029-08-01T00:00:00.000Z
         created: 2026-12-28T00:00:00.000Z
 patch: {}
