@@ -1,25 +1,15 @@
-import static org.gradle.api.JavaVersion.VERSION_1_8
-
 plugins {
     id 'org.jetbrains.kotlin.jvm'
     id 'java-library'
-    id 'net.corda.plugins.publish-utils'
-    id 'com.jfrog.artifactory'
+    id 'corda.common-publishing'
 }
 
 description 'OpenTelemetry SDK Bundle'
 
-// This driver is required by core, so must always be 1.8. See core build.gradle.
-targetCompatibility = VERSION_1_8
-
 dependencies {
-    implementation "org.jetbrains.kotlin:kotlin-stdlib-jdk8:$kotlin_version"
     implementation platform("io.opentelemetry:opentelemetry-bom:$open_telemetry_version")
     implementation "io.opentelemetry:opentelemetry-sdk"
-    implementation ("io.opentelemetry:opentelemetry-exporter-otlp") {
-        // Brings in OkHttp 5 and Okio 3, which need a newer Kotlin than Corda uses. The exporter works with the OkHttp version below.
-        exclude group: 'com.squareup.okhttp3', module: 'okhttp-jvm'
-    }
+    implementation "io.opentelemetry:opentelemetry-exporter-otlp"
     implementation "io.opentelemetry.semconv:opentelemetry-semconv:$open_telemetry_sem_conv_version"
     implementation ("com.squareup.okhttp3:okhttp:$okhttp_version") {
         force = true
@@ -33,7 +23,12 @@ dependencies {
     testRuntimeOnly "org.junit.platform:junit-platform-launcher:${junit_platform_version}"
 }
 
-publish {
-    name  'corda-opentelemetry'
+publishing {
+    publications {
+        maven(MavenPublication) {
+            artifactId 'corda-opentelemetry'
+            from components.java
+        }
+    }
 }
 
