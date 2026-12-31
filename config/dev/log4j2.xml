@@ -8,39 +8,19 @@
         <Property name="archive">${log-path}/archive</Property>
         <Property name="defaultLogLevel">${sys:defaultLogLevel:-info}</Property>
         <Property name="console-log-level">${sys:consoleLogLevel:-error}</Property>
+        <!-- The number of stack trace lines printed on the console, looked up from consoleLoggingEnabled and consoleLogLevel -->
+        <Property name="console-throwable-true-debug">full</Property>
+        <Property name="console-throwable-true-trace">full</Property>
+        <Property name="console-throwable">${console-throwable-${sys:consoleLoggingEnabled:-false}-${sys:consoleLogLevel:-error}:-0}</Property>
     </Properties>
 
     <Appenders>
-        <!-- Exactly one Console-Appender is selected when the configuration is loaded. Full stack traces are only printed when
-             consoleLoggingEnabled is true and consoleLogLevel is debug or trace. This must not use scripts: Log4j 2.17.2+ disables
-             them by default, which silently drops the appender.
-             %equals removes the empty "{}" which %X prints when there is no context data. -->
-        <Select>
-            <SystemPropertyArbiter propertyName="consoleLoggingEnabled" propertyValue="true">
-                <Select>
-                    <SystemPropertyArbiter propertyName="consoleLogLevel" propertyValue="debug">
-                        <Console name="Console-Appender" target="SYSTEM_OUT">
-                            <PatternLayout pattern="%highlight{[%level{length=5}] %date{HH:mm:ssZ} [%t] %c{2}.%method - %msg%equals{ %X}{ {}}{}%n%throwable{}}{INFO=white,WARN=red,FATAL=bright red}"/>
-                        </Console>
-                    </SystemPropertyArbiter>
-                    <SystemPropertyArbiter propertyName="consoleLogLevel" propertyValue="trace">
-                        <Console name="Console-Appender" target="SYSTEM_OUT">
-                            <PatternLayout pattern="%highlight{[%level{length=5}] %date{HH:mm:ssZ} [%t] %c{2}.%method - %msg%equals{ %X}{ {}}{}%n%throwable{}}{INFO=white,WARN=red,FATAL=bright red}"/>
-                        </Console>
-                    </SystemPropertyArbiter>
-                    <DefaultArbiter>
-                        <Console name="Console-Appender" target="SYSTEM_OUT">
-                            <PatternLayout pattern="%highlight{[%level{length=5}] %date{HH:mm:ssZ} [%t] %c{2}.%method - %msg%equals{ %X}{ {}}{}%n%throwable{0}}{INFO=white,WARN=red,FATAL=bright red}"/>
-                        </Console>
-                    </DefaultArbiter>
-                </Select>
-            </SystemPropertyArbiter>
-            <DefaultArbiter>
-                <Console name="Console-Appender" target="SYSTEM_OUT">
-                    <PatternLayout pattern="%highlight{[%level{length=5}] %date{HH:mm:ssZ} [%t] %c{2}.%method - %msg%equals{ %X}{ {}}{}%n%throwable{0}}{INFO=white,WARN=red,FATAL=bright red}"/>
-                </Console>
-            </DefaultArbiter>
-        </Select>
+        <!-- Prints a full stack trace only when consoleLoggingEnabled is true and consoleLogLevel is debug or trace. Do not use scripts or a
+             nested Select to choose between appenders: Log4j disables scripts by default and discards a Select inside an arbiter, and in
+             both cases the node silently stops logging to the console. -->
+        <Console name="Console-Appender" target="SYSTEM_OUT">
+            <PatternLayout pattern="%highlight{[%level{length=5}] %date{HH:mm:ssZ} [%t] %c{2}.%method - %msg%notEmpty{ %X}%n%throwable{${console-throwable}}}{INFO=white,WARN=red,FATAL=bright red}"/>
+        </Console>
 
         <!-- Required for printBasicInfo -->
         <Console name="Console-Appender-Println" target="SYSTEM_OUT">
@@ -53,7 +33,7 @@
                      fileName="${log-path}/${log-name}.log"
                      filePattern="${archive}/${log-name}.%date{yyyy-MM-dd}-%i.log.gz">
 
-            <PatternLayout pattern="[%-5level] %date{ISO8601}{UTC}Z [%t] %c{2}.%method - %msg%equals{ %X}{ {}}{}%n"/>
+            <PatternLayout pattern="[%-5level] %date{ISO8601}{UTC}Z [%t] %c{2}.%method - %msg%notEmpty{ %X}%n"/>
 
             <Policies>
                 <TimeBasedTriggeringPolicy/>
@@ -79,7 +59,7 @@
                      fileName="${log-path}/${diagnostic-log-name}.log"
                      filePattern="${archive}/${diagnostic-log-name}.%date{yyyy-MM-dd}-%i.log.gz">
 
-            <PatternLayout pattern="[%-5level] %date{ISO8601}{UTC}Z [%t] %c{2}.%method - %msg%equals{ %X}{ {}}{}%n"/>
+            <PatternLayout pattern="[%-5level] %date{ISO8601}{UTC}Z [%t] %c{2}.%method - %msg%notEmpty{ %X}%n"/>
 
             <Policies>
                 <TimeBasedTriggeringPolicy/>
