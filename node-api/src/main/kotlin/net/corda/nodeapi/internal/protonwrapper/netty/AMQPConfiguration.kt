@@ -1,6 +1,7 @@
 package net.corda.nodeapi.internal.protonwrapper.netty
 
 import net.corda.nodeapi.internal.ArtemisMessagingComponent
+import net.corda.nodeapi.internal.ArtemisTcpTransport
 import net.corda.nodeapi.internal.config.CertificateStore
 import net.corda.nodeapi.internal.config.DEFAULT_SSL_HANDSHAKE_TIMEOUT
 import java.time.Duration
@@ -77,5 +78,12 @@ interface AMQPConfiguration {
 
     val enableSNI: Boolean
         get() = true
+
+    /**
+     * The TLS protocol versions which the AMQP client or server may use. The two ends of a connection use the highest version both of
+     * them allow.
+     */
+    val tlsVersions: List<String>
+        get() = ArtemisTcpTransport.TLS_VERSIONS
 }
 

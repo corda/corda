@@ -194,11 +194,12 @@ internal fun createClientSslHandler(target: NetworkHostAndPort,
                                     expectedRemoteLegalNames: Set<CordaX500Name>,
                                     keyManagerFactory: KeyManagerFactory,
                                     trustManagerFactory: TrustManagerFactory,
-                                    delegateTaskExecutor: Executor): SslHandler {
+                                    delegateTaskExecutor: Executor,
+                                    tlsVersions: List<String> = ArtemisTcpTransport.TLS_VERSIONS): SslHandler {
     val sslContext = createAndInitSslContext(keyManagerFactory, trustManagerFactory)
     val sslEngine = sslContext.createSSLEngine(target.host, target.port)
     sslEngine.useClientMode = true
-    sslEngine.enabledProtocols = ArtemisTcpTransport.TLS_VERSIONS.toTypedArray()
+    sslEngine.enabledProtocols = tlsVersions.toTypedArray()
     sslEngine.enabledCipherSuites = ArtemisTcpTransport.CIPHER_SUITES.toTypedArray()
     sslEngine.enableSessionCreation = true
     if (expectedRemoteLegalNames.size == 1) {
@@ -214,10 +215,11 @@ internal fun createClientOpenSslHandler(target: NetworkHostAndPort,
                                         keyManagerFactory: KeyManagerFactory,
                                         trustManagerFactory: TrustManagerFactory,
                                         alloc: ByteBufAllocator,
-                                        delegateTaskExecutor: Executor): SslHandler {
+                                        delegateTaskExecutor: Executor,
+                                        tlsVersions: List<String> = ArtemisTcpTransport.TLS_VERSIONS): SslHandler {
     val sslContext = SslContextBuilder.forClient().sslProvider(SslProvider.OPENSSL).keyManager(keyManagerFactory).trustManager(LoggingTrustManagerFactoryWrapper(trustManagerFactory)).build()
     val sslEngine = sslContext.newEngine(alloc, target.host, target.port)
-    sslEngine.enabledProtocols = ArtemisTcpTransport.TLS_VERSIONS.toTypedArray()
+    sslEngine.enabledProtocols = tlsVersions.toTypedArray()
     sslEngine.enabledCipherSuites = ArtemisTcpTransport.CIPHER_SUITES.toTypedArray()
     if (expectedRemoteLegalNames.size == 1) {
         val sslParameters = sslEngine.sslParameters
@@ -230,12 +232,13 @@ internal fun createClientOpenSslHandler(target: NetworkHostAndPort,
 internal fun createServerSslHandler(keyStore: CertificateStore,
                                     keyManagerFactory: KeyManagerFactory,
                                     trustManagerFactory: TrustManagerFactory,
-                                    delegateTaskExecutor: Executor): SslHandler {
+                                    delegateTaskExecutor: Executor,
+                                    tlsVersions: List<String> = ArtemisTcpTransport.TLS_VERSIONS): SslHandler {
     val sslContext = createAndInitSslContext(keyManagerFactory, trustManagerFactory)
     val sslEngine = sslContext.createSSLEngine()
     sslEngine.useClientMode = false
     sslEngine.needClientAuth = true
-    sslEngine.enabledProtocols = ArtemisTcpTransport.TLS_VERSIONS.toTypedArray()
+    sslEngine.enabledProtocols = tlsVersions.toTypedArray()
     sslEngine.enabledCipherSuites = ArtemisTcpTransport.CIPHER_SUITES.toTypedArray()
     sslEngine.enableSessionCreation = true
     val sslParameters = sslEngine.sslParameters
@@ -247,8 +250,9 @@ internal fun createServerSslHandler(keyStore: CertificateStore,
 internal fun createServerOpenSslHandler(keyManagerFactory: KeyManagerFactory,
                                         trustManagerFactory: TrustManagerFactory,
                                         alloc: ByteBufAllocator,
-                                        delegateTaskExecutor: Executor): SslHandler {
-    val sslContext = getServerSslContextBuilder(keyManagerFactory, trustManagerFactory).build()
+                                        delegateTaskExecutor: Executor,
+                                        tlsVersions: List<String> = ArtemisTcpTransport.TLS_VERSIONS): SslHandler {
+    val sslContext = getServerSslContextBuilder(keyManagerFactory, trustManagerFactory, tlsVersions).build()
     val sslEngine = sslContext.newEngine(alloc)
     sslEngine.useClientMode = false
     return SslHandler(sslEngine, false, delegateTaskExecutor)
@@ -268,9 +272,10 @@ fun createAndInitSslContext(keyManagerFactory: KeyManagerFactory, trustManagerFa
  * Creates a special SNI handler used only when openSSL is used for AMQPServer
  */
 internal fun createServerSNIOpenSniHandler(keyManagerFactoriesMap: Map<String, KeyManagerFactory>,
-                                           trustManagerFactory: TrustManagerFactory): SniHandler {
+                                           trustManagerFactory: TrustManagerFactory,
+                                           tlsVersions: List<String> = ArtemisTcpTransport.TLS_VERSIONS): SniHandler {
     // Default value can be any in the map.
-    val sslCtxBuilder = getServerSslContextBuilder(keyManagerFactoriesMap.values.first(), trustManagerFactory)
+    val sslCtxBuilder = getServerSslContextBuilder(keyManagerFactoriesMap.values.first(), trustManagerFactory, tlsVersions)
     val mapping = DomainWildcardMappingBuilder(sslCtxBuilder.build())
     keyManagerFactoriesMap.forEach {
         mapping.add(it.key, sslCtxBuilder.keyManager(it.value).build())
@@ -278,13 +283,15 @@ internal fun createServerSNIOpenSniHandler(keyManagerFactoriesMap: Map<String, K
     return SniHandler(mapping.build())
 }
 
-private fun getServerSslContextBuilder(keyManagerFactory: KeyManagerFactory, trustManagerFactory: TrustManagerFactory): SslContextBuilder {
+private fun getServerSslContextBuilder(keyManagerFactory: KeyManagerFactory,
+                                       trustManagerFactory: TrustManagerFactory,
+                                       tlsVersions: List<String>): SslContextBuilder {
     return SslContextBuilder.forServer(keyManagerFactory)
             .sslProvider(SslProvider.OPENSSL)
             .trustManager(LoggingTrustManagerFactoryWrapper(trustManagerFactory))
             .clientAuth(ClientAuth.REQUIRE)
             .ciphers(ArtemisTcpTransport.CIPHER_SUITES)
-            .protocols(ArtemisTcpTransport.TLS_VERSIONS)
+            .protocols(tlsVersions)
 }
 
 internal fun splitKeystore(config: AMQPConfiguration): Map<String, CertHoldingKeyManagerFactoryWrapper> {

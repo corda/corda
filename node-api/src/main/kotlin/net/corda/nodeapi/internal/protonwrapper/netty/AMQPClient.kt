@@ -253,7 +253,8 @@ class AMQPClient(private val targets: List<NetworkHostAndPort>,
                         wrappedKeyManagerFactory,
                         trustManagerFactory,
                         ch.alloc(),
-                        parent.nettyThreading.sslDelegatedTaskExecutor
+                        parent.nettyThreading.sslDelegatedTaskExecutor,
+                        conf.tlsVersions
                 )
             } else {
                 createClientSslHandler(
@@ -261,7 +262,8 @@ class AMQPClient(private val targets: List<NetworkHostAndPort>,
                         parent.allowedRemoteLegalNames,
                         wrappedKeyManagerFactory,
                         trustManagerFactory,
-                        parent.nettyThreading.sslDelegatedTaskExecutor
+                        parent.nettyThreading.sslDelegatedTaskExecutor,
+                        conf.tlsVersions
                 )
             }
             handler.handshakeTimeoutMillis = conf.sslHandshakeTimeout.toMillis()

@@ -16,6 +16,7 @@ import net.corda.core.identity.CordaX500Name
 import net.corda.core.utilities.contextLogger
 import net.corda.core.utilities.trace
 import net.corda.nodeapi.internal.ArtemisConstants.MESSAGE_ID_KEY
+import net.corda.nodeapi.internal.ArtemisTcpTransport
 import net.corda.nodeapi.internal.crypto.x509
 import net.corda.nodeapi.internal.protonwrapper.engine.EventProcessor
 import net.corda.nodeapi.internal.protonwrapper.messages.ReceivedMessage
@@ -29,6 +30,8 @@ import org.slf4j.MDC
 import java.net.InetSocketAddress
 import java.nio.channels.ClosedChannelException
 import java.security.cert.X509Certificate
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 import javax.net.ssl.ExtendedSSLSession
 import javax.net.ssl.SNIHostName
 import javax.net.ssl.SSLException
@@ -37,6 +40,16 @@ import javax.net.ssl.SSLException
  *  An instance of AMQPChannelHandler sits inside the netty pipeline and controls the socket level lifecycle.
  *  It also add some extra checks to the SSL handshake to support our non-standard certificate checks of legal identity.
  *  When a valid SSL connections is made then it initialises a proton-j engine instance to handle the protocol layer.
+ *
+ *  [onOpen] is called when the connection can be used. For a server that is the end of the TLS handshake. For a client it is the
+ *  moment at which the server is known to have accepted the client's certificate:
+ *  - Up to TLS 1.2 the server ends its part of the handshake only after it has checked the client's certificate, so the end of the
+ *  client's handshake is that moment.
+ *  - From TLS 1.3 the client's handshake ends when the client has sent its certificate, before the server has looked at it. A server
+ *  which then rejects the certificate (revoked, CRL not available with hard-fail checking, not trusted) answers with a TLS alert.
+ *  The client therefore waits for the first application data from the server, which a server sends only on a connection it has
+ *  accepted. A TLS error which arrives instead is treated as the handshake failure it would have been in TLS 1.2, and the wait is
+ *  limited by the handshake timeout, as the handshake itself is.
  */
 @Suppress("TooManyFunctions")
 internal class AMQPChannelHandler(private val serverMode: Boolean,
@@ -61,6 +74,11 @@ internal class AMQPChannelHandler(private val serverMode: Boolean,
     private var connectionResult: ConnectionResult = ConnectionResult.NO_ERROR
     private var localCert: X509Certificate? = null
     private var requestedServerName: String? = null
+    private var tlsVersion: String? = null
+    private var tlsCipherSuite: String? = null
+    // Client only: the event to pass to onOpen once the server has answered. Only touched from the channel's event loop.
+    private var pendingOpen: ConnectionChange? = null
+    private var pendingOpenTimeout: ScheduledFuture<*>? = null
 
     private fun withMDC(block: () -> Unit) {
         val oldMDC = MDC.getCopyOfContextMap() ?: emptyMap<String, String>()
@@ -129,8 +147,12 @@ internal class AMQPChannelHandler(private val serverMode: Boolean,
     override fun channelInactive(ctx: ChannelHandlerContext) {
         val ch = ctx.channel()
         logInfoWithMDC { "Closed client connection ${ch.id()} from $remoteAddress to ${ch.localAddress()}" }
+        if (pendingOpen != null) {
+            logWarnWithMDC("Connection closed before the server had accepted it.")
+            clearPendingOpen()
+        }
         if (!suppressClose) {
-            onClose(ch as SocketChannel, ConnectionChange(remoteAddress, remoteCert, false, connectionResult))
+            onClose(ch as SocketChannel, ConnectionChange(remoteAddress, remoteCert, false, connectionResult, tlsVersion, tlsCipherSuite))
         }
         eventProcessor?.close()
         ctx.fireChannelInactive()
@@ -187,6 +209,14 @@ internal class AMQPChannelHandler(private val serverMode: Boolean,
 
     @Deprecated("Deprecated in Java")
     override fun exceptionCaught(ctx: ChannelHandlerContext, cause: Throwable) {
+        if (pendingOpen != null) {
+            // Netty wraps what the SslHandler throws while it decodes in a DecoderException.
+            val tlsError = cause as? SSLException ?: cause.cause as? SSLException
+            if (tlsError != null) {
+                logWarnWithMDC("The server ended the TLS handshake after the client had completed it: ${tlsError.message}")
+                classifyHandshakeFailure(tlsError)
+            }
+        }
         logWarnWithMDC("Closing channel due to nonrecoverable exception ${cause.message}")
         if (log.isTraceEnabled) {
             withMDC { log.trace("Pipeline uncaught exception", cause) }
@@ -200,6 +230,8 @@ internal class AMQPChannelHandler(private val serverMode: Boolean,
 
     override fun channelRead(ctx: ChannelHandlerContext, msg: Any) {
         try {
+            // Inside the try block: a listener of the connection event can throw, and the buffer must be released all the same.
+            completePendingOpen(ctx)
             if (msg is ByteBuf) {
                 eventProcessor!!.transportProcessInput(msg)
             }
@@ -251,6 +283,8 @@ internal class AMQPChannelHandler(private val serverMode: Boolean,
     private fun handleSuccessfulHandshake(ctx: ChannelHandlerContext) {
         val sslHandler = ctx.pipeline().get(SslHandler::class.java)
         val sslSession = sslHandler.engine().session
+        tlsVersion = sslSession.protocol
+        tlsCipherSuite = sslSession.cipherSuite
         // Depending on what matching method is used, getting the local certificate is done by selecting the
         // appropriate keyManagerFactory
         val keyManagerFactory = requestedServerName?.let {
@@ -285,13 +319,67 @@ internal class AMQPChannelHandler(private val serverMode: Boolean,
             return
         }
 
-        logInfoWithMDC { "Handshake completed with subject: $remoteX500Name, requested server name: ${sslHandler.getRequestedServerName()}." }
+        logInfoWithMDC {
+            "Handshake completed with subject: $remoteX500Name, requested server name: ${sslHandler.getRequestedServerName()}, " +
+                    "protocol: $tlsVersion, cipher suite: $tlsCipherSuite."
+        }
         createAMQPEngine(ctx)
-        onOpen(ctx.channel() as SocketChannel, ConnectionChange(remoteAddress, remoteCert, connected = true, connectionResult = ConnectionResult.NO_ERROR))
+        val change = ConnectionChange(remoteAddress, remoteCert, connected = true, connectionResult = ConnectionResult.NO_ERROR,
+                tlsVersion = tlsVersion, tlsCipherSuite = tlsCipherSuite)
+        if (serverMode || tlsVersion == ArtemisTcpTransport.TLS_1_2) {
+            onOpen(ctx.channel() as SocketChannel, change)
+        } else {
+            awaitServerAnswer(ctx, change, sslHandler.handshakeTimeoutMillis)
+        }
+    }
+
+    /**
+     * The client's handshake is complete, but that does not say that the server has accepted the client (see the class
+     * documentation). The AMQP engine has just been created and sends the protocol header, which the server answers.
+     */
+    private fun awaitServerAnswer(ctx: ChannelHandlerContext, change: ConnectionChange, timeoutMillis: Long) {
+        pendingOpen = change
+        logDebugWithMDC { "Waiting for the server to accept the connection." }
+        if (timeoutMillis > 0) {
+            pendingOpenTimeout = ctx.executor().schedule({
+                if (pendingOpen != null) {
+                    // Not a handshake failure, like a handshake which times out: the server may only be slow to check the certificate.
+                    logWarnWithMDC("SSL Handshake timed out: the server did not answer within ${timeoutMillis}ms of the end of the client's handshake")
+                    ctx.close()
+                }
+            }, timeoutMillis, TimeUnit.MILLISECONDS)
+        }
+    }
+
+    private fun completePendingOpen(ctx: ChannelHandlerContext) {
+        val change = pendingOpen ?: return
+        clearPendingOpen()
+        logDebugWithMDC { "The server has accepted the connection." }
+        onOpen(ctx.channel() as SocketChannel, change)
+    }
+
+    private fun clearPendingOpen() {
+        pendingOpen = null
+        pendingOpenTimeout?.cancel(false)
+        pendingOpenTimeout = null
     }
 
     private fun handleFailedHandshake(ctx: ChannelHandlerContext, evt: SslHandshakeCompletionEvent) {
         val cause = evt.cause()
+        classifyHandshakeFailure(cause)
+        if (log.isTraceEnabled) {
+            withMDC { log.trace("Handshake failure", cause) }
+        } else {
+            logWarnWithMDC("Handshake failure: ${cause.message}")
+        }
+        ctx.close()
+    }
+
+    /**
+     * Decides whether a failed handshake is the peer refusing this end, which is recorded as [ConnectionResult.HANDSHAKE_FAILURE] and
+     * makes an [AMQPClient] wait much longer before it tries that peer again, or something which may be gone on the next attempt.
+     */
+    private fun classifyHandshakeFailure(cause: Throwable) {
         // This happens when the peer node is closed during SSL establishment.
         when {
             cause is ClosedChannelException -> logWarnWithMDC("SSL Handshake closed early.")
@@ -303,11 +391,5 @@ internal class AMQPChannelHandler(private val serverMode: Boolean,
             cause is SSLException && (cause.message?.contains("internal_error") == true) -> logWarnWithMDC("Received internal_error during handshake")
             else -> connectionResult = ConnectionResult.HANDSHAKE_FAILURE
         }
-        if (log.isTraceEnabled) {
-            withMDC { log.trace("Handshake failure", cause) }
-        } else {
-            logWarnWithMDC("Handshake failure: ${cause.message}")
-        }
-        ctx.close()
     }
 }

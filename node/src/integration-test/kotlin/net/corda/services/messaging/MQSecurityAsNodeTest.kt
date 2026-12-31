@@ -4,14 +4,18 @@ import net.corda.core.crypto.Crypto
 import net.corda.core.crypto.toStringShort
 import net.corda.core.identity.CordaX500Name
 import net.corda.core.internal.toX500Name
+import net.corda.core.utilities.NetworkHostAndPort
 import net.corda.coretesting.internal.configureTestSSL
 import net.corda.coretesting.internal.stubs.CertificateStoreStubs
 import net.corda.nodeapi.RPCApi
 import net.corda.nodeapi.internal.ArtemisMessagingComponent
 import net.corda.nodeapi.internal.ArtemisMessagingComponent.Companion.NODE_P2P_USER
 import net.corda.nodeapi.internal.ArtemisMessagingComponent.Companion.PEER_USER
+import net.corda.nodeapi.internal.ArtemisTcpTransport
 import net.corda.nodeapi.internal.DEV_INTERMEDIATE_CA
 import net.corda.nodeapi.internal.DEV_ROOT_CA
+import net.corda.nodeapi.internal.config.MutualSslConfiguration
+import net.corda.nodeapi.internal.config.SslConfiguration
 import net.corda.nodeapi.internal.crypto.CertificateType
 import net.corda.nodeapi.internal.crypto.X509Utilities
 import net.corda.nodeapi.internal.crypto.X509Utilities.CORDA_ROOT_CA
@@ -23,9 +27,11 @@ import net.corda.testing.core.CHARLIE_NAME
 import net.corda.testing.core.singleIdentity
 import net.corda.testing.internal.createDevIntermediateCaCertPath
 import org.apache.activemq.artemis.api.config.ActiveMQDefaultConfiguration
+import org.apache.activemq.artemis.api.core.ActiveMQConnectionTimedOutException
 import org.apache.activemq.artemis.api.core.ActiveMQNotConnectedException
 import org.apache.activemq.artemis.api.core.ActiveMQSecurityException
 import org.assertj.core.api.Assertions.assertThatExceptionOfType
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.bouncycastle.asn1.x509.GeneralName
 import org.bouncycastle.asn1.x509.GeneralSubtree
 import org.bouncycastle.asn1.x509.NameConstraints
@@ -126,10 +132,7 @@ class MQSecurityAsNodeTest : P2PMQSecurityTest() {
             setPrivateKey(X509Utilities.CORDA_CLIENT_TLS, tlsKeyPair.private, listOf(clientTLSCert, clientCACert, DEV_INTERMEDIATE_CA.certificate, DEV_ROOT_CA.certificate), p2pSslConfig.keyStore.entryPassword)
         }
 
-        val attacker = clientTo(alice.node.configuration.p2pAddress, p2pSslConfig)
-        assertThatExceptionOfType(ActiveMQNotConnectedException::class.java).isThrownBy {
-            attacker.start(PEER_USER, PEER_USER)
-        }
+        assertRejectedByBroker(alice.node.configuration.p2pAddress, p2pSslConfig)
     }
 
     @Test(timeout = 300_000)
@@ -171,10 +174,31 @@ class MQSecurityAsNodeTest : P2PMQSecurityTest() {
             trustStore.get()[CORDA_ROOT_CA] = rootCa3.certificate
             trustStore.get()["$CORDA_ROOT_CA-2"] = DEV_ROOT_CA.certificate
             keyStore.get().registerDevP2pCertificates(CHARLIE_NAME, rootCa3.certificate, intermediateCa3)
-            assertThatExceptionOfType(ActiveMQNotConnectedException::class.java).isThrownBy {
-                clientTo(bob.node.configuration.p2pAddress, this).start(PEER_USER, PEER_USER)
-            }
+            assertRejectedByBroker(bob.node.configuration.p2pAddress, this)
         }
+    }
+
+    /**
+     * The client trusts the broker, and the broker rejects the client's certificate. How an Artemis client learns of that depends on
+     * the TLS version:
+     * - With TLS 1.2 the client's handshake fails, and Artemis reports that it could not connect.
+     * - With TLS 1.3 the client's handshake is complete before the broker has looked at the client's certificate. The Artemis client
+     * then finds out only because the broker never answers: it gives up waiting for the cluster topology after its call timeout
+     * of 30 seconds, and the error does not mention the certificate.
+     *
+     * A timeout alone would not show that the broker refuses the certificate: a broker which accepted it and then stalled would
+     * look the same. So the client connects with TLS 1.2 first, where the refusal has to be a failed handshake, and then with the
+     * versions of the node.
+     */
+    private fun assertRejectedByBroker(broker: NetworkHostAndPort, sslConfiguration: MutualSslConfiguration) {
+        val tls12Only = SslConfiguration.mutual(sslConfiguration.keyStore, sslConfiguration.trustStore,
+                tlsVersions = listOf(ArtemisTcpTransport.TLS_1_2))
+        assertThatThrownBy { clientTo(broker, tls12Only).start(PEER_USER, PEER_USER) }
+                .isInstanceOf(ActiveMQNotConnectedException::class.java)
+        assertThatThrownBy { clientTo(broker, sslConfiguration).start(PEER_USER, PEER_USER) }.isInstanceOfAny(
+                ActiveMQNotConnectedException::class.java,
+                ActiveMQConnectionTimedOutException::class.java
+        )
     }
 
     override fun `send message to notifications address`() {

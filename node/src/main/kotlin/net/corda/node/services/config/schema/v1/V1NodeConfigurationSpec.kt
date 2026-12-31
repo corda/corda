@@ -48,6 +48,7 @@ internal object V1NodeConfigurationSpec : Configuration.Specification<NodeConfig
     private val flowMonitorSuspensionLoggingThresholdMillis by duration().optional().withDefaultValue(Defaults.flowMonitorSuspensionLoggingThresholdMillis)
     private val crlCheckSoftFail by boolean()
     private val crlCheckArtemisServer by boolean().optional().withDefaultValue(Defaults.crlCheckArtemisServer)
+    private val tlsVersions by string().list().optional().withDefaultValue(Defaults.tlsVersions)
     private val jmxReporterType by enum(JmxReporterType::class).optional().withDefaultValue(Defaults.jmxReporterType)
     private val baseDirectory by string().mapValid(::toPath)
     private val flowOverrides by nested(FlowOverridesConfigSpec).optional()
@@ -91,6 +92,7 @@ internal object V1NodeConfigurationSpec : Configuration.Specification<NodeConfig
                     trustStorePassword = config[trustStorePassword],
                     crlCheckSoftFail = config[crlCheckSoftFail],
                     crlCheckArtemisServer = config[crlCheckArtemisServer],
+                    tlsVersions = config[tlsVersions],
                     dataSourceProperties = config[dataSourceProperties],
                     rpcUsers = config[rpcUsers],
                     verifierType = config[verifierType],

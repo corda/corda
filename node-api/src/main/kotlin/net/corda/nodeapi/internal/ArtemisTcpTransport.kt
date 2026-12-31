@@ -18,12 +18,51 @@ import javax.net.ssl.TrustManagerFactory
 @Suppress("LongParameterList")
 class ArtemisTcpTransport {
     companion object {
+        const val TLS_1_3 = "TLSv1.3"
+        const val TLS_1_2 = "TLSv1.2"
+
+        /**
+         * The cipher suites of every TLS connection Corda makes or accepts. The first two are TLS 1.3 suites, the last two are the
+         * TLS 1.2 suites, which is all that releases without TLS 1.3 offer. A suite is only used with its own protocol version, so the
+         * list does not depend on which versions a configuration allows.
+         *
+         * BoringSSL does not let the caller choose TLS 1.3 suites. With the OpenSSL engine the TLS 1.3 names here only switch TLS 1.3
+         * on: the suite is BoringSSL's choice among the three it has, and neither the order nor the content of this list is enforced
+         * between two BoringSSL peers.
+         */
         val CIPHER_SUITES = listOf(
+                "TLS_AES_256_GCM_SHA384",
+                "TLS_AES_128_GCM_SHA256",
                 "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
                 "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"
         )
 
-        val TLS_VERSIONS = listOf("TLSv1.2")
+        /**
+         * The TLS protocol versions allowed by default, and the only ones a configuration can choose from. TLS 1.2 stays in the list so
+         * that a peer which does not have TLS 1.3 yet can still connect, in either direction.
+         *
+         * This is the default and not the last word: [SslConfiguration.tlsVersions] and
+         * [net.corda.nodeapi.internal.protonwrapper.netty.AMQPConfiguration.tlsVersions] decide for each connection.
+         */
+        val TLS_VERSIONS = listOf(TLS_1_3, TLS_1_2)
+
+        /**
+         * Returns what is wrong with a list of TLS protocol versions taken from configuration, or an empty list if it can be used.
+         */
+        fun validateTlsVersions(tlsVersions: List<String>): List<String> {
+            val errors = mutableListOf<String>()
+            if (tlsVersions.isEmpty()) {
+                errors += "at least one TLS version is required"
+            }
+            val unsupported = tlsVersions - TLS_VERSIONS.toSet()
+            if (unsupported.isNotEmpty()) {
+                errors += "unsupported TLS version(s) $unsupported, the supported versions are $TLS_VERSIONS"
+            }
+            if (tlsVersions.toSet().size != tlsVersions.size) {
+                errors += "TLS versions must not be repeated: $tlsVersions"
+            }
+            return errors
+        }
 
         const val SSL_HANDSHAKE_TIMEOUT_NAME = "Corda-SSLHandshakeTimeout"
         const val TRUST_MANAGER_FACTORY_NAME = "Corda-TrustManagerFactory"
@@ -65,6 +104,7 @@ class ArtemisTcpTransport {
                 options[TransportConstants.TRUSTSTORE_PASSWORD_PROP_NAME] = get().password
             }
             options[TransportConstants.SSL_PROVIDER] = if (useOpenSsl) TransportConstants.OPENSSL_PROVIDER else TransportConstants.DEFAULT_SSL_PROVIDER
+            options[TransportConstants.ENABLED_PROTOCOLS_PROP_NAME] = tlsVersions.toTransportOption()
             options[SSL_HANDSHAKE_TIMEOUT_NAME] = handshakeTimeout ?: DEFAULT_SSL_HANDSHAKE_TIMEOUT
         }
 
@@ -125,23 +165,28 @@ class ArtemisTcpTransport {
          *
          * @param config The key store to use for TLS. A `null` value explicitly selects a **plain-text** transport, over which RPC
          * usernames, passwords and data are sent unencrypted. Callers must not pass `null` unless TLS has been deliberately disabled.
+         * @param tlsVersions The TLS protocol versions the acceptor allows. [BrokerRpcSslOptions] has no such setting, so the node passes
+         * the versions of its own TLS configuration.
          */
         fun rpcAcceptorTcpTransport(hostAndPort: NetworkHostAndPort,
                                     config: BrokerRpcSslOptions?,
                                     maxMessageSize: Int,
                                     threadPoolName: String = "RPCServer",
                                     trace: Boolean = false,
-                                    remotingThreads: Int? = null): TransportConfiguration {
+                                    remotingThreads: Int? = null,
+                                    tlsVersions: List<String> = TLS_VERSIONS): TransportConfiguration {
             val options = mutableMapOf<String, Any>()
             if (config != null) {
                 config.keyStorePath.requireOnDefaultFileSystem()
                 options.putAll(config.toTransportOptions())
+                options[TransportConstants.ENABLED_PROTOCOLS_PROP_NAME] = tlsVersions.toTransportOption()
             }
             return createAcceptorTransport(hostAndPort, RPC_PROTOCOLS, options, maxMessageSize, null, config != null, threadPoolName, trace, remotingThreads)
         }
 
         /**
-         * Creates the connector used by RPC clients.
+         * Creates the connector used by RPC clients. It offers every version in [TLS_VERSIONS]; the node's RPC acceptor decides which
+         * of them is used.
          *
          * @param config The trust store to use for TLS. A `null` value explicitly selects a **plain-text** transport, which is only
          * suitable for connecting to a node which has not enabled RPC TLS.
@@ -264,7 +309,8 @@ class ArtemisTcpTransport {
             options += defaultArtemisOptions(hostAndPort, protocols)
             if (enableSSL) {
                 options[TransportConstants.ENABLED_CIPHER_SUITES_PROP_NAME] = CIPHER_SUITES.joinToString(",")
-                options[TransportConstants.ENABLED_PROTOCOLS_PROP_NAME] = TLS_VERSIONS.joinToString(",")
+                // The callers which have a per-configuration list of TLS versions have already set it.
+                options.putIfAbsent(TransportConstants.ENABLED_PROTOCOLS_PROP_NAME, TLS_VERSIONS.toTransportOption())
             }
             /**
              * ENT-14714
@@ -281,4 +327,9 @@ class ArtemisTcpTransport {
             return TransportConfiguration(className, options)
         }
     }
+}
+
+private fun List<String>.toTransportOption(): String {
+    require(isNotEmpty()) { "At least one TLS version is required to create a TLS transport" }
+    return joinToString(",")
 }

@@ -347,7 +347,8 @@ open class Node(configuration: NodeConfiguration,
                 networkParameters.maxMessageSize,
                 configuration.crlCheckSoftFail.toRevocationConfig(),
                 false,
-                artemisMessagingClientFactory
+                artemisMessagingClientFactory,
+                tlsVersions = configuration.p2pSslOptions.tlsVersions
         )
     }
 

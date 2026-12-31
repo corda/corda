@@ -172,7 +172,10 @@ class NodeNettyAcceptorFactory : AcceptorFactory {
                     remoteAddress
                 }
                 when {
-                    it.isSuccess -> loggerInfo { "SSL handshake completed in ${duration}ms with $peer" }
+                    it.isSuccess -> loggerInfo {
+                        "SSL handshake completed in ${duration}ms with $peer, protocol: ${engine().session.protocol}, " +
+                                "cipher suite: ${engine().session.cipherSuite}"
+                    }
                     it.isCancelled -> loggerWarn { "SSL handshake cancelled after ${duration}ms with $peer" }
                     else -> when (it.cause()) {
                         is ClosedChannelException -> loggerWarn { "SSL handshake closed early after ${duration}ms with $peer" }

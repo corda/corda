@@ -9,6 +9,7 @@ import net.corda.core.utilities.seconds
 import net.corda.node.services.config.rpc.NodeRpcOptions
 import net.corda.node.services.config.shell.SSHDConfiguration
 import net.corda.nodeapi.BrokerRpcSslOptions
+import net.corda.nodeapi.internal.ArtemisTcpTransport
 import net.corda.nodeapi.internal.DEV_PUB_KEY_HASHES
 import net.corda.nodeapi.internal.config.FileBasedCertificateStoreSupplier
 import net.corda.nodeapi.internal.config.MutualSslConfiguration
@@ -33,6 +34,7 @@ data class NodeConfigurationImpl(
         private val trustStorePassword: String,
         override val crlCheckSoftFail: Boolean,
         override val crlCheckArtemisServer: Boolean = Defaults.crlCheckArtemisServer,
+        private val tlsVersions: List<String> = Defaults.tlsVersions,
         override val dataSourceProperties: Properties,
         @Deprecated("Use of single compatibility zone URL is deprecated", replaceWith = ReplaceWith("networkServices.networkMapURL"))
         override val compatibilityZoneURL: URL? = Defaults.compatibilityZoneURL,
@@ -99,6 +101,7 @@ data class NodeConfigurationImpl(
         val tlsCertCrlDistPoint: URL? = null
         val tlsCertCrlIssuer: X500Principal? = null
         const val crlCheckArtemisServer: Boolean = false
+        val tlsVersions: List<String> = ArtemisTcpTransport.TLS_VERSIONS
         val security: SecurityConfiguration? = null
         val additionalP2PAddresses: List<NetworkHostAndPort> = emptyList()
         val rpcAddress: NetworkHostAndPort? = null
@@ -183,6 +186,10 @@ data class NodeConfigurationImpl(
             networkServices = NetworkServicesConfig(compatibilityZoneURL, compatibilityZoneURL, inferred = true)
         }
         require(h2port == null || h2Settings == null) { "Cannot specify both 'h2port' and 'h2Settings' in configuration" }
+        // The order of the versions means nothing, and a list which validation rejects limits nothing: the node does not start.
+        if (tlsVersions.toSet() != Defaults.tlsVersions.toSet() && ArtemisTcpTransport.validateTlsVersions(tlsVersions).isEmpty()) {
+            logger.info("TLS connections of this node are limited to $tlsVersions by 'tlsVersions'. The default is ${Defaults.tlsVersions}.")
+        }
     }
 
     override val certificatesDirectory = baseDirectory / "certificates"
@@ -198,7 +205,9 @@ data class NodeConfigurationImpl(
 
     private val p2pTrustStoreFilePath: Path get() = certificatesDirectory / "truststore.jks"
     private val p2pTrustStore = FileBasedCertificateStoreSupplier(p2pTrustStoreFilePath, trustStorePassword, trustStorePassword)
-    override val p2pSslOptions: MutualSslConfiguration = SslConfiguration.mutual(p2pKeyStore, p2pTrustStore)
+    // The TLS versions are part of the SSL options, so that everything which is given these options (the P2P and RPC brokers, the
+    // node's own clients to them, and the bridges to other nodes) follows the 'tlsVersions' setting.
+    override val p2pSslOptions: MutualSslConfiguration = SslConfiguration.mutual(p2pKeyStore, p2pTrustStore, tlsVersions = tlsVersions)
 
     override val rpcOptions: NodeRpcOptions
         get() {
@@ -226,6 +235,7 @@ data class NodeConfigurationImpl(
             rpcOptions
         }
         errors += validateTlsCertCrlConfig()
+        errors += ArtemisTcpTransport.validateTlsVersions(tlsVersions).map { "'tlsVersions': $it" }
         errors += validateNetworkServices()
         errors += validateH2Settings()
         return errors
