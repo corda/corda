@@ -1,21 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Configuration status="info">
     <Properties>
-        <Property name="default_log_level">info</Property>
+        <Property name="default_log_level">${sys:defaultLogLevel:-info}</Property>
     </Properties>
 
     <ThresholdFilter level="trace"/>
 
     <Appenders>
         <Console name="Console-Appender" target="SYSTEM_OUT">
-            <PatternLayout pattern="[%-5level] %date{HH:mm:ss,SSS} [%t] (%F:%L) %c{2}.%method - %msg%n"/>
+            <PatternLayout pattern="[%-5level] %date{HH:mm:ss,SSS} [%t] (%F:%L) %c{2}.%method - %msg%notEmpty{ %X}%n"/>
             <ThresholdFilter level="trace"/>
         </Console>
     </Appenders>
 
     <Loggers>
-        <Root level="${sys:defaultLogLevel}">
-            <AppenderRef ref="Console-Appender" level="${sys:defaultLogLevel}"/>
+        <Root level="${default_log_level}">
+            <AppenderRef ref="Console-Appender" level="${default_log_level}"/>
         </Root>
     </Loggers>
 </Configuration>

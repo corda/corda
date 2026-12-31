@@ -8,19 +8,18 @@
         <Property name="archive">${log_path}/archive</Property>
         <Property name="default_log_level">${sys:defaultLogLevel:-info}</Property>
         <Property name="console_log_level">${sys:consoleLogLevel:-error}</Property>
+        <!-- The number of stack trace lines printed on the console, looked up from consoleLoggingEnabled and consoleLogLevel -->
+        <Property name="console_throwable_true_debug">full</Property>
+        <Property name="console_throwable_true_trace">full</Property>
+        <Property name="console_throwable">${console_throwable_${sys:consoleLoggingEnabled:-false}_${sys:consoleLogLevel:-error}:-0}</Property>
     </Properties>
 
     <Appenders>
-        <!-- The default console appender - prints no exception information -->
+        <!-- Prints a full stack trace only when consoleLoggingEnabled is true and consoleLogLevel is debug or trace. Do not use scripts or a
+             nested Select to choose between appenders: Log4j disables scripts by default and discards a Select inside an arbiter, and in
+             both cases the node silently stops logging to the console. -->
         <Console name="Console-Appender" target="SYSTEM_OUT">
-            <PatternLayout
-                    pattern="%highlight{[%level{length=5}] %date{HH:mm:ssZ} [%t] %c{2}.%method - %msg%n%throwable{0}}{INFO=white,WARN=red,FATAL=bright red}"/>
-        </Console>
-
-        <!-- The console appender when debug or trace level logging is specified. Prints full stack trace -->
-        <Console name="Console-Debug-Appender" target="SYSTEM_OUT">
-            <PatternLayout
-                    pattern="%highlight{[%level{length=5}] %date{HH:mm:ssZ} [%t] %c{2}.%method - %msg%n%throwable{}}{INFO=white,WARN=red,FATAL=bright red}"/>
+            <PatternLayout pattern="%highlight{[%level{length=5}] %date{HH:mm:ssZ} [%t] %c{2}.%method - %msg%notEmpty{ %X}%n%throwable{${console_throwable}}}{INFO=white,WARN=red,FATAL=bright red}"/>
         </Console>
 
         <!-- Required for printBasicInfo -->
@@ -34,7 +33,7 @@
                                  fileName="${log_path}/${log_name}.log"
                                  filePattern="${archive}/${log_name}.%date{yyyy-MM-dd}-%i.log.gz">
 
-            <PatternLayout pattern="[%-5level] %date{ISO8601}{UTC}Z [%t] %c{2}.%method - %msg%n"/>
+            <PatternLayout pattern="[%-5level] %date{ISO8601}{UTC}Z [%t] %c{2}.%method - %msg%notEmpty{ %X}%n"/>
 
             <Policies>
                 <TimeBasedTriggeringPolicy/>
@@ -60,7 +59,7 @@
                                  fileName="${log_path}/${diagnostic_log_name}.log"
                                  filePattern="${archive}/${diagnostic_log_name}.%date{yyyy-MM-dd}-%i.log.gz">
 
-            <PatternLayout pattern="[%-5level] %date{ISO8601}{UTC}Z [%t] %c{2}.%method - %msg%n"/>
+            <PatternLayout pattern="[%-5level] %date{ISO8601}{UTC}Z [%t] %c{2}.%method - %msg%notEmpty{ %X}%n"/>
 
             <Policies>
                 <TimeBasedTriggeringPolicy/>
